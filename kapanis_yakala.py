@@ -1,15 +1,3 @@
-#!/usr/bin/env python3
-"""
-İddaa Tam Kapanış Oranı Yakalayıcı & Otomatik Sonuçlandırıcı (v3 — Sniper + Skorlu Excel)
-- Sniper Modu: Maç başlamadan önce Python içinde bekleyip T-55 sn ve T-20 sn kala
-  tam kapanış oranlarını çeker (erken kapanma riskine karşı ilk yakalamayı yedek tutar).
-- Otomatik Sonuçlandırma: Biten maçların (başlangıcın üzerinden >= 2.5 saat geçmiş)
-  skor, İY skor, korner, İY korner, kart, şut, isabetli şut, faul ve oyuncu istatistiklerini
-  FotMob'dan çekip her bahis türünü TUTTU / YATTI olarak işaretler.
-- Çıktılar (data/ klasörüne):
-  1) data/kapanis_YYYY_MM.xlsx    -> Orana göre sıralı, skorlu ve renkli Excel
-  2) data/kapanis_YYYY_MM.parquet -> Hücre 4 CLV% & ROI entegrasyonu için tam arşiv
-"""
 import os
 import re
 import json
@@ -288,18 +276,28 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
             if sov in ("0.5", "1.5"): ekle(f"İY {sov} Üst", "Üst"); ekle(f"İY {sov} Alt", "Alt")
     return mac_pz, tk_pz, oy_pz
 
-def mac_batch_cek(batch, market_cfg, lig_map):
+def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
     """Bir grup maçın o anki İddaa oranlarını çeker ve kalan_sn ile paketler."""
     def _tek(item):
         e, ts_m = item
         iid = id_norm(e["i"])
         det = get_json(f"https://sportsbookv2.iddaa.com/sportsbook/event/{iid}", sessiz=True)
         det_data = (det.get("data") or {}) if det else {}
-        mlist = (det_data.get("m") or []) if det_data else (e.get("m") or [])
+        # Maç canlıya döndüyse maç önü kapanış olarak alma
+        if det_data.get("isLive") is True or det_data.get("il") is True:
+            return []
+        # Sniper turunda detay API boş/hatalı dönerse ASLA eski bültene düşme (sahte 20 sn damgasını engelle)
+        if sniper_turu:
+            mlist = det_data.get("m") or []
+        else:
+            mlist = (det_data.get("m") or []) if det_data else (e.get("m") or [])
         if not mlist:
             return []
         now_dt = datetime.now(timezone.utc)
-        kalan_sn = max(0, int(round(ts_m - now_dt.timestamp())))
+        kalan_ham = int(round(ts_m - now_dt.timestamp()))
+        if sniper_turu and kalan_ham < 0:
+            return []
+        kalan_sn = max(0, kalan_ham)
         kalan_dk = round(kalan_sn / 60.0, 2)
         now_iso  = now_dt.strftime("%Y-%m-%d %H:%M:%S")
         hn, an   = str(e["hn"]), str(e["an"])
@@ -864,8 +862,8 @@ def main():
                     if bekle > 1.0:
                         print(f"🎯 Sniper bekliyor: {len(batch)} maç (T-{int(hedef_sn)} sn için {bekle:.0f} sn uyku)...")
                         time.sleep(bekle)
-                    if time.time() <= ts_m + 10:
-                        sn_rows = mac_batch_cek(batch, market_cfg, lig_map)
+                    if time.time() < ts_m - 2:
+                        sn_rows = mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=True)
                         if sn_rows:
                             tum_yeni.extend(sn_rows)
                             min_sn = min(r["kalan_sn"] for r in sn_rows)
