@@ -1,10 +1,7 @@
 name: Iddaa Kapanis Oranlari
-
 on:
   schedule:
-    # Her 15 dakikada bir (:02, :17, :32, :47 — GitHub yoğunluğunu atlar)
-    # Public repoda sınırsız/ücretsizdir. Yaklaşan maç yoksa 5 sn'de kapanır;
-    # maç varsa başlayana kadar bekleyip T-55sn ve T-20sn tam kapanışı yakalar.
+    
     - cron: '2,17,32,47 * * * *'
   workflow_dispatch:
     inputs:
