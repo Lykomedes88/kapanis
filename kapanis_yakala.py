@@ -13,13 +13,13 @@ from openpyxl.utils import get_column_letter
 from curl_cffi import requests as creq
 
 # --- AYARLAR ---
-PENCERE_DK       = float(os.environ.get("PENCERE_DK", "18"))
+PENCERE_DK       = float(os.environ.get("PENCERE_DK", "25"))
 MIN_KALA_DK      = float(os.environ.get("MIN_KALA_DK", "-1"))
 SNIPER_AKTIF     = os.environ.get("SNIPER_AKTIF", "1") == "1"
-SNIPER_MAX_DK    = float(os.environ.get("SNIPER_MAX_DK", "18"))
+SNIPER_MAX_DK    = float(os.environ.get("SNIPER_MAX_DK", "22"))
 SNIPER_HEDEFLER  = (55.0, 20.0)   # Başlamaya 55 sn ve 20 sn kala son çekimler
 SONUC_COZ_AKTIF  = os.environ.get("SONUC_COZ_AKTIF", "1") == "1"
-MAX_SONUC_MAC    = int(os.environ.get("MAX_SONUC_MAC", "25"))
+MAX_SONUC_MAC    = int(os.environ.get("MAX_SONUC_MAC", "30"))
 DATA_DIR         = os.environ.get("DATA_DIR", "data")
 TR_TZ            = timezone(timedelta(hours=3))
 TEK_YON_MARJ     = 0.87
@@ -283,10 +283,8 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
         iid = id_norm(e["i"])
         det = get_json(f"https://sportsbookv2.iddaa.com/sportsbook/event/{iid}", sessiz=True)
         det_data = (det.get("data") or {}) if det else {}
-        # Maç canlıya döndüyse maç önü kapanış olarak alma
         if det_data.get("isLive") is True or det_data.get("il") is True:
             return []
-        # Sniper turunda detay API boş/hatalı dönerse ASLA eski bültene düşme (sahte 20 sn damgasını engelle)
         if sniper_turu:
             mlist = det_data.get("m") or []
         else:
@@ -346,7 +344,6 @@ def _sayi_al(v):
 def _fotmob_gun_maclari_cek(tarih_ymd):
     """Belirli gün (YYYYMMDD) için FotMob bitmiş maçlarını toplar."""
     maclar = []
-    # 1) Günlük sayfa dene (tüm dünya ligleri tek istekte)
     for url in (f"https://www.fotmob.com/?date={tarih_ymd}", f"https://www.fotmob.com/en?date={tarih_ymd}"):
         data = fotmob_next_data(url)
         if not data: continue
@@ -372,7 +369,6 @@ def _fotmob_gun_maclari_cek(tarih_ymd):
             if maclar:
                 return maclar
 
-    # 2) Yedek: temel dünya ligleri fikstür sayfalarından o günün biten maçlarını çek
     def _lig_biten(lid):
         d = fotmob_next_data(f"https://www.fotmob.com/leagues/{lid}/fixtures/league")
         if not d: return []
@@ -397,7 +393,6 @@ def _fotmob_gun_maclari_cek(tarih_ymd):
     return list({m["mid"]: m for m in maclar}.values())
 
 def _period_stat_oku(per_dict):
-    """FotMob Period dict'inden (All veya FirstHalf) key -> (ev, dep) sözlüğü çıkarır."""
     out = {}
     if not isinstance(per_dict, dict):
         return out
@@ -414,7 +409,6 @@ def _period_stat_oku(per_dict):
     return out
 
 def _fotmob_mac_detay_cek(mid):
-    """Bitmiş FotMob maçından skor, İY skor, korner, kart, şut, faul ve oyuncu statları çeker."""
     data = fotmob_next_data(f"https://www.fotmob.com/match/{mid}")
     if not data:
         return None
@@ -430,7 +424,6 @@ def _fotmob_mac_detay_cek(mid):
     if eg is None or dg is None:
         return None
 
-    # İlk yarı skoru
     iy_eg, iy_dg = None, None
     halfs = st.get("halfs") or {}
     fh_s = str(halfs.get("firstHalf") or "")
@@ -438,7 +431,6 @@ def _fotmob_mac_detay_cek(mid):
     if m_fh:
         iy_eg, iy_dg = float(m_fh.group(1)), float(m_fh.group(2))
 
-    # Maç ve İlk Yarı istatistikleri
     c = pp.get("content") or {}
     periods = ((c.get("stats") or {}).get("Periods")) or {}
     s_all = _period_stat_oku(periods.get("All"))
@@ -460,7 +452,6 @@ def _fotmob_mac_detay_cek(mid):
     eis, dis     = bul(s_all, ("shotsontarget", "shots on target"))
     efl, dfl     = bul(s_all, ("fouls", "fouls committed"))
 
-    # Kırmızı/Sarı olaylardan yedekle (bazı maçlarda stats tablosunda kart satırı eksik olabilir)
     if es is None or ds is None:
         ev_id_m = id_norm((teams[0] or {}).get("id") or "")
         evs = ((c.get("matchFacts") or {}).get("events") or {}).get("events") or []
@@ -480,7 +471,6 @@ def _fotmob_mac_detay_cek(mid):
             es, ds, ekr, dkr = es_c, ds_c, ekr_c, dkr_c
             if iy_es is None: iy_es, iy_ds, iy_ekr, iy_dkr = iy_es_c, iy_ds_c, iy_ekr_c, iy_dkr_c
 
-    # Oyuncu istatistikleri
     pstats_out = {}
     pstats = c.get("playerStats") or {}
     for pid_k, pdict in pstats.items():
@@ -507,7 +497,6 @@ def _fotmob_mac_detay_cek(mid):
     }
 
 def secim_sonuclandir(tur, secim, rec):
-    """Gerçekleşen istatistiklere göre ('WIN'/'LOSE'/'VOID', 'Skor/İstatistik') döndürür."""
     if tur == "OY":
         prc = str(secim or "").split("|", 3)
         if len(prc) != 4: return None, ""
@@ -658,22 +647,21 @@ def arsiv_sonuclandir(ay_dosyalari):
             if col not in df.columns:
                 df[col] = df_v
 
-        df["_dt"] = pd.to_datetime(df["mac_dt_utc"], utc=True, errors="coerce")
-        # 2.5 saat ile 72 saat önce başlamış, henüz sonuçlanmamış maçları bul
+        df["dt_tmp"] = pd.to_datetime(df["mac_dt_utc"], utc=True, errors="coerce")
         bek = df[
             (~df["sonuc"].isin(["WIN", "LOSE", "VOID"]))
-            & df["_dt"].notna()
-            & (df["_dt"] <= now_utc - timedelta(hours=2, minutes=30))
-            & (df["_dt"] >= now_utc - timedelta(hours=72))
+            & df["dt_tmp"].notna()
+            & (df["dt_tmp"] <= now_utc - timedelta(hours=2, minutes=30))
+            & (df["dt_tmp"] >= now_utc - timedelta(hours=72))
         ]
         if bek.empty:
             continue
 
-        bek_maclar = bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "_dt"]].head(MAX_SONUC_MAC)
+        bek_maclar = bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "dt_tmp"]].head(MAX_SONUC_MAC)
         eslesen_fmid = {}
 
         for r in bek_maclar.itertuples(index=False):
-            ymd = r._dt.strftime("%Y%m%d")
+            ymd = r.dt_tmp.strftime("%Y%m%d")
             if ymd not in gun_cache:
                 gun_cache[ymd] = _fotmob_gun_maclari_cek(ymd)
             fk, fg = kategori_etiketleri(r.hn, r.an, r.lig)
@@ -716,7 +704,7 @@ def arsiv_sonuclandir(ay_dosyalari):
                 ay_coz += 1
 
         if ay_coz > 0:
-            df = df.drop(columns=["_dt"]).sort_values(["oran", "lig", "secim", "mac_dt_utc"]).reset_index(drop=True)
+            df = df.drop(columns=["dt_tmp"]).sort_values(["oran", "lig", "secim", "mac_dt_utc"]).reset_index(drop=True)
             df.to_parquet(pq_path, index=False)
             excel_yaz(df, os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx"))
             degisen_aylar.add(ay_key)
@@ -725,6 +713,8 @@ def arsiv_sonuclandir(ay_dosyalari):
 
     if toplam_cozulen_satir > 0:
         print(f"🏁 Sonuçlandırma tamamlandı -> {toplam_cozulen_mac} maç | {toplam_cozulen_satir:,} pazar kapatıldı")
+    else:
+        print("ℹ️ Sonuçlandırılacak yeni bitmiş maç eşleşmedi.")
     return degisen_aylar
 
 # ==============================================================================
@@ -844,12 +834,9 @@ def main():
 
     tum_yeni = []
     if hedef:
-        # 1) Güvenlik yedeği: İddaa maçı erken kilitlerse diye mevcut oranları hemen çek
         tum_yeni.extend(mac_batch_cek(hedef, market_cfg, lig_map))
 
-        # 2) Sniper Bekleme Döngüsü: Maç başlama saatine T-55 sn ve T-20 sn kala tekrar çek
         if SNIPER_AKTIF:
-            # Sadece SNIPER_MAX_DK içindeki başlama saatleri için bekle (test penceresinde 12 saat beklemez!)
             gruplar = {}
             for e, ts_m in hedef:
                 if 0 < (ts_m - time.time()) <= SNIPER_MAX_DK * 60.0:
@@ -869,14 +856,12 @@ def main():
                             min_sn = min(r["kalan_sn"] for r in sn_rows)
                             print(f"   ⚡ T-{int(hedef_sn)} sn çekildi -> {len(batch)} maç | {len(sn_rows):,} pazar (en yakın: {min_sn} sn)")
 
-    # 3) Aylık Parquet + Excel birleştirme (sadece daha küçük kalan_sn varsa güncelle!)
     top_ek, top_gunc = 0, 0
     if tum_yeni:
         df_yeni = pd.DataFrame(tum_yeni)
         for ay_key, grp in df_yeni.groupby("ay_key"):
             pq_path   = os.path.join(DATA_DIR, f"kapanis_{ay_key}.parquet")
             xlsx_path = os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx")
-            # Aynı koşuda birden fazla çekim olduysa başlangıca en yakın (en küçük kalan_sn) satırı al
             grp_clean = (
                 grp.drop(columns=["ay_key"])
                 .sort_values("kalan_sn", ascending=True)
@@ -903,7 +888,6 @@ def main():
                     if prev_sn < 0:
                         prev_sn = int(round(float(prev.get("kalan_dk", 9999.0)) * 60))
                     if int(row["kalan_sn"]) <= prev_sn:
-                        # Varsa önceki sonuç bilgisini koru
                         row["sonuc"]       = prev.get("sonuc", "BEKLIYOR")
                         row["gerceklesen"] = prev.get("gerceklesen", "")
                         rec_map[k] = row
@@ -915,16 +899,17 @@ def main():
 
         print(f"✅ Kapanış arşivi güncellendi ({time.time()-t0:.1f} sn) | {len(hedef)} maç | +{top_ek:,} yeni | {top_gunc:,} güncellendi")
 
-    # 4) Biten maçları FotMob'dan sonuçlandırıp Excel + Parquet'e işle
     if SONUC_COZ_AKTIF:
-        ay_dosyalari = {}
-        for fn in os.listdir(DATA_DIR):
-            m_ay = re.match(r"^kapanis_(\d{4}_\d{2})\.parquet$", fn)
-            if m_ay:
-                ay_dosyalari[m_ay.group(1)] = os.path.join(DATA_DIR, fn)
-        if ay_dosyalari:
-            arsiv_sonuclandir(ay_dosyalari)
+        try:
+            ay_dosyalari = {}
+            for fn in os.listdir(DATA_DIR):
+                m_ay = re.match(r"^kapanis_(\d{4}_\d{2})\.parquet$", fn)
+                if m_ay:
+                    ay_dosyalari[m_ay.group(1)] = os.path.join(DATA_DIR, fn)
+            if ay_dosyalari:
+                arsiv_sonuclandir(ay_dosyalari)
+        except Exception as exc:
+            print(f"⚠️ Sonuçlandırma adımında hata (kapanış oranları korundu): {exc}")
 
 if __name__ == "__main__":
     main()
-
