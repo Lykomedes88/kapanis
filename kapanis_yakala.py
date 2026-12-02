@@ -19,7 +19,7 @@ SNIPER_AKTIF     = os.environ.get("SNIPER_AKTIF", "1") == "1"
 SNIPER_MAX_DK    = float(os.environ.get("SNIPER_MAX_DK", "22"))
 SNIPER_HEDEFLER  = (55.0, 20.0)   # Başlamaya 55 sn ve 20 sn kala son çekimler
 SONUC_COZ_AKTIF  = os.environ.get("SONUC_COZ_AKTIF", "1") == "1"
-MAX_SONUC_MAC    = int(os.environ.get("MAX_SONUC_MAC", "30"))
+MAX_SONUC_MAC    = int(os.environ.get("MAX_SONUC_MAC", "40"))
 DATA_DIR         = os.environ.get("DATA_DIR", "data")
 TR_TZ            = timezone(timedelta(hours=3))
 TEK_YON_MARJ     = 0.87
@@ -424,14 +424,100 @@ def _fotmob_mac_detay_cek(mid):
     if eg is None or dg is None:
         return None
 
-    iy_eg, iy_dg = None, None
-    halfs = st.get("halfs") or {}
-    fh_s = str(halfs.get("firstHalf") or "")
-    m_fh = re.match(r"^\s*(\d+)\s*[-:]\s*(\d+)\s*$", fh_s)
-    if m_fh:
-        iy_eg, iy_dg = float(m_fh.group(1)), float(m_fh.group(2))
-
     c = pp.get("content") or {}
+    evs = ((c.get("matchFacts") or {}).get("events") or {}).get("events") or []
+    ev_id_m = id_norm((teams[0] or {}).get("id") or "")
+
+    iy_eg, iy_dg = None, None
+    if eg == 0 and dg == 0:
+        iy_eg, iy_dg = 0.0, 0.0
+
+    # 1) Header / matchFacts halfs alanlarından İY skoru oku
+    if iy_eg is None:
+        for h_obj in (st.get("halfs"), (c.get("matchFacts") or {}).get("halfs")):
+            if not isinstance(h_obj, dict):
+                continue
+            for hk in ("firstHalf", "firstHalfScore", "halfTime", "ht"):
+                hv = h_obj.get(hk)
+                if isinstance(hv, (list, tuple)) and len(hv) >= 2:
+                    v0, v1 = _sayi_al(hv[0]), _sayi_al(hv[1])
+                    if v0 is not None and v1 is not None:
+                        iy_eg, iy_dg = v0, v1
+                        break
+                elif hv is not None:
+                    m_fh = re.match(r"^\s*(\d+)\s*[-–—:]\s*(\d+)\s*$", str(hv))
+                    if m_fh:
+                        iy_eg, iy_dg = float(m_fh.group(1)), float(m_fh.group(2))
+                        break
+            if iy_eg is not None:
+                break
+
+    # 2) Yedek: Maç olaylarından (HT ayracı ve <=45. dk golleri) İY skorunu hesapla
+    if iy_eg is None and evs:
+        # 2a) Half (HT) olayı içinde skor varsa al
+        for ev in evs:
+            if str(ev.get("type") or "").lower() != "half":
+                continue
+            h_lbl = str(ev.get("halfStrShort") or ev.get("timeStr") or "").strip().upper()
+            if h_lbl in ("HT", "1ST", "HALF") or _sayi_al(ev.get("time")) == 45:
+                ns = ev.get("newScore")
+                if isinstance(ns, (list, tuple)) and len(ns) >= 2:
+                    v0, v1 = _sayi_al(ns[0]), _sayi_al(ns[1])
+                    if v0 is not None and v1 is not None:
+                        iy_eg, iy_dg = v0, v1
+                        break
+                for sk_k in ("score", "scoreStr", "halfScore"):
+                    m_ht = re.match(r"^\s*(\d+)\s*[-–—:]\s*(\d+)\s*$", str(ev.get(sk_k) or ""))
+                    if m_ht:
+                        iy_eg, iy_dg = float(m_ht.group(1)), float(m_ht.group(2))
+                        break
+                if iy_eg is not None:
+                    break
+
+        # 2b) Gol olaylarından <=45 dk (45+ dahil) say
+        if iy_eg is None:
+            fh_goals = []
+            has_any_goal_or_ht = False
+            for ev in evs:
+                et = str(ev.get("type") or "").lower()
+                if et == "half":
+                    has_any_goal_or_ht = True
+                    continue
+                if et != "goal" and not ev.get("isGoal"):
+                    continue
+                if ev.get("isPenaltyShootout"):
+                    continue
+                t_dk = _sayi_al(ev.get("time"))
+                if t_dk is None or t_dk > 120:
+                    continue
+                has_any_goal_or_ht = True
+                if t_dk <= 45:
+                    ov_dk = _sayi_al(ev.get("overloadTime")) or 0.0
+                    fh_goals.append((t_dk, ov_dk, ev))
+
+            if fh_goals:
+                fh_goals.sort(key=lambda x: (x[0], x[1]))
+                last_ns = fh_goals[-1][2].get("newScore")
+                if isinstance(last_ns, (list, tuple)) and len(last_ns) >= 2:
+                    v0, v1 = _sayi_al(last_ns[0]), _sayi_al(last_ns[1])
+                    if v0 is not None and v1 is not None:
+                        iy_eg, iy_dg = v0, v1
+                if iy_eg is None:
+                    h_c = a_c = 0.0
+                    for _, _, ev in fh_goals:
+                        is_h = bool(ev.get("isHome")) if "isHome" in ev else (id_norm(ev.get("teamId")) == ev_id_m)
+                        if is_h:
+                            h_c += 1.0
+                        else:
+                            a_c += 1.0
+                    iy_eg, iy_dg = h_c, a_c
+            elif has_any_goal_or_ht or len(evs) >= 2:
+                iy_eg, iy_dg = 0.0, 0.0
+
+    # Tutarlılık kontrolü: İY golleri maç sonu gollerini geçemez
+    if iy_eg is not None and iy_dg is not None:
+        if iy_eg < 0 or iy_dg < 0 or iy_eg > eg or iy_dg > dg:
+            iy_eg, iy_dg = None, None
     periods = ((c.get("stats") or {}).get("Periods")) or {}
     s_all = _period_stat_oku(periods.get("All"))
     s_fh  = _period_stat_oku(periods.get("FirstHalf"))
@@ -453,8 +539,6 @@ def _fotmob_mac_detay_cek(mid):
     efl, dfl     = bul(s_all, ("fouls", "fouls committed"))
 
     if es is None or ds is None:
-        ev_id_m = id_norm((teams[0] or {}).get("id") or "")
-        evs = ((c.get("matchFacts") or {}).get("events") or {}).get("events") or []
         if evs:
             es_c = ds_c = ekr_c = dkr_c = iy_es_c = iy_ds_c = iy_ekr_c = iy_dkr_c = 0.0
             for ev in evs:
@@ -657,7 +741,11 @@ def arsiv_sonuclandir(ay_dosyalari):
         if bek.empty:
             continue
 
-        bek_maclar = bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "dt_tmp"]].head(MAX_SONUC_MAC)
+        # Önce hiç çözülmemiş (0 kapalı pazar) maçlara öncelik ver; kısmen çözülenler diğerlerini tıkamasın
+        coz_say = df.groupby("iddaa_id")["sonuc"].apply(lambda s: int(s.isin(["WIN", "LOSE", "VOID"]).sum()))
+        bek_maclar = bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "dt_tmp"]].copy()
+        bek_maclar["kismi_mi"] = bek_maclar["iddaa_id"].map(coz_say).fillna(0).gt(0).astype(int)
+        bek_maclar = bek_maclar.sort_values(["kismi_mi", "dt_tmp"], ascending=[True, False]).head(MAX_SONUC_MAC)
         eslesen_fmid = {}
 
         for r in bek_maclar.itertuples(index=False):
@@ -704,7 +792,7 @@ def arsiv_sonuclandir(ay_dosyalari):
                 ay_coz += 1
 
         if ay_coz > 0:
-            df = df.drop(columns=["dt_tmp"]).sort_values(["oran", "lig", "secim", "mac_dt_utc"]).reset_index(drop=True)
+            df = df.drop(columns=["dt_tmp"]).sort_values(["mac_dt_utc", "lig", "hn", "an", "oran", "secim"], ascending=[False, True, True, True, True, True]).reset_index(drop=True)
             df.to_parquet(pq_path, index=False)
             excel_yaz(df, os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx"))
             degisen_aylar.add(ay_key)
@@ -758,7 +846,7 @@ def excel_yaz(df_ay, xlsx_path):
             c.font = hdr_font; c.fill = hdr_fill; c.alignment = al_center
 
         if not df_sub.empty:
-            d = df_sub.sort_values(["oran", "lig", "secim", "mac_dt_utc"], ascending=[True, True, True, True])
+            d = df_sub.sort_values(["mac_dt_utc", "lig", "hn", "an", "oran", "secim"], ascending=[False, True, True, True, True, True])
             for r in d.itertuples(index=False):
                 dt_tr = pd.to_datetime(r.mac_dt_utc, utc=True, errors="coerce")
                 dt_s  = dt_tr.tz_convert(TR_TZ).strftime("%d.%m.%Y %H:%M") if pd.notna(dt_tr) else str(r.mac_dt_utc)[:16]
@@ -893,7 +981,7 @@ def main():
                         rec_map[k] = row
                         top_gunc += 1
 
-            df_out = pd.DataFrame(list(rec_map.values())).sort_values(["oran", "lig", "secim", "mac_dt_utc"]).reset_index(drop=True)
+            df_out = pd.DataFrame(list(rec_map.values())).sort_values(["mac_dt_utc", "lig", "hn", "an", "oran", "secim"], ascending=[False, True, True, True, True, True]).reset_index(drop=True)
             df_out.to_parquet(pq_path, index=False)
             excel_yaz(df_out, xlsx_path)
 
