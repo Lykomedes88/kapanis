@@ -283,7 +283,7 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
         iid = id_norm(e["i"])
         det = get_json(f"https://sportsbookv2.iddaa.com/sportsbook/event/{iid}", sessiz=True)
         det_data = (det.get("data") or {}) if det else {}
-        if det_data.get("isLive") is True or det_data.get("il") is True:
+        if int(round(ts_m - time.time())) <= 0:
             return []
         if sniper_turu:
             mlist = det_data.get("m") or []
