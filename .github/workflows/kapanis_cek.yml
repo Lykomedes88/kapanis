@@ -1,16 +1,23 @@
 name: Iddaa Kapanis Oranlari
 
 on:
+  schedule:
+    # Her 15 dakikada bir otomatik Sniper kapanış + Kambi Sharp + FotMob sonuçlandırma
+    - cron: '2,17,32,47 * * * *'
   workflow_dispatch:
     inputs:
       pencere_dk:
-        description: 'Önümüzdeki kaç dakikalık maçlar çekilsin?'
+        description: 'Önümüzdeki kaç dakikalık maçlar çekilsin? (Hızlı test için 720 yaz)'
         required: false
-        default: '25'
+        default: '20'
       sniper_aktif:
         description: 'Son 55sn/20sn bekleme modu (1=Açık, 0=Hemen çekip bitir)'
         required: false
         default: '0'
+      kambi_aktif:
+        description: 'Kambi Sharp global kapanış oranı çekilsin mi? (1=Açık, 0=Kapalı)'
+        required: false
+        default: '1'
 
 permissions:
   contents: write
@@ -22,7 +29,7 @@ concurrency:
 jobs:
   yakala:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - name: Depoyu çek
         uses: actions/checkout@v4
@@ -36,10 +43,12 @@ jobs:
       - name: Paketleri yükle
         run: pip install -q -r requirements.txt
 
-      - name: Tam kapanış oranlarını yakala ve biten maçları sonuçlandır
+      - name: Tam kapanış oranlarını (İddaa + Kambi) yakala ve biten maçları sonuçlandır
         env:
-          PENCERE_DK: ${{ github.event.inputs.pencere_dk || '25' }}
-          SNIPER_AKTIF: ${{ github.event.inputs.sniper_aktif || '0' }}
+          PENCERE_DK: ${{ github.event.inputs.pencere_dk || '20' }}
+          SNIPER_AKTIF: ${{ github.event.inputs.sniper_aktif || '1' }}
+          KAMBI_AKTIF: ${{ github.event.inputs.kambi_aktif || '1' }}
+          MAX_CALISMA_SN: '1320'
         run: python kapanis_yakala.py
 
       - name: Değişiklik varsa kaydet
@@ -49,8 +58,10 @@ jobs:
             git config user.email "bot@users.noreply.github.com"
             git add data/
             git commit -m "chore: kapanis & skor $(date -u +'%Y-%m-%d %H:%M UTC')"
-            git pull --rebase origin main || true
-            git push
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin main && git push && break
+              sleep 3
+            done
           else
             echo "Yeni kapanış veya sonuç verisi yok, commit atlandı."
           fi
