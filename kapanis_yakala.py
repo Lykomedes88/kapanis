@@ -2,6 +2,7 @@ import os
 import re
 import json
 import time
+import math
 import unicodedata
 from difflib import SequenceMatcher
 from datetime import datetime, timezone, timedelta
@@ -12,17 +13,22 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 from curl_cffi import requests as creq
 
-# --- AYARLAR ---
-PENCERE_DK       = float(os.environ.get("PENCERE_DK", "25"))
-MIN_KALA_DK      = float(os.environ.get("MIN_KALA_DK", "-1"))
+# ==============================================================================
+# İDDİAYENER v13.8 — SNİPER KAPANIŞ ORANI (İDDAA + KAMBİ SHARP) & SONUÇ BOTU
+# ==============================================================================
+PENCERE_DK       = float(os.environ.get("PENCERE_DK", "20"))
+MIN_KALA_DK      = float(os.environ.get("MIN_KALA_DK", "0"))
 SNIPER_AKTIF     = os.environ.get("SNIPER_AKTIF", "1") == "1"
 SNIPER_MAX_DK    = float(os.environ.get("SNIPER_MAX_DK", "22"))
 SNIPER_HEDEFLER  = (55.0, 20.0)   # Başlamaya 55 sn ve 20 sn kala son çekimler
+MAX_CALISMA_SN   = float(os.environ.get("MAX_CALISMA_SN", "1320"))  # 22 dk sert tavan -> commit/push asla timeout yemez
+KAMBI_AKTIF      = os.environ.get("KAMBI_AKTIF", "1") == "1"
 SONUC_COZ_AKTIF  = os.environ.get("SONUC_COZ_AKTIF", "1") == "1"
 MAX_SONUC_MAC    = int(os.environ.get("MAX_SONUC_MAC", "40"))
 DATA_DIR         = os.environ.get("DATA_DIR", "data")
 TR_TZ            = timezone(timedelta(hours=3))
-TEK_YON_MARJ     = 0.87
+TEK_YON_MARJ_TK  = 0.82   # v13.8 uyumlu tek-yön takım/toplam ödeme oranı
+TEK_YON_MARJ_OY  = 0.81   # v13.8 uyumlu tek-yön oyuncu ödeme oranı
 
 HDR_IDD = {
     "Origin": "https://www.iddaa.com",
@@ -33,6 +39,16 @@ HDR_FM = {
     "Accept-Language": "en-US,en;q=0.9",
     "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
 }
+
+KAMBI_OPS_LIST = [
+    ("ub",   "https://www.unibet.com",   "GB"),
+    ("leo",  "https://www.leovegas.com", "GB"),
+    ("paf",  "https://www.paf.com",      "FI"),
+    ("ubse", "https://www.unibet.se",    "SE"),
+]
+KAMBI_OP_INFO = {op: (orig, mkt) for op, orig, mkt in KAMBI_OPS_LIST}
+KAMBI_OP      = "ub"
+KAMBI_INDEKS  = []
 
 # FotMob günlük ana sayfa boş dönerse yedek olarak taranacak temel dünya ligleri
 YEDEK_FOTMOB_LIGLER = [
@@ -50,12 +66,15 @@ YARI_ON_RE = re.compile(r"^(?:iy|2y|1\.?\s*yari|2\.?\s*yari|ilk\s*yari|ikinci\s*
 TOP_ON_RE  = re.compile(r"^toplam\s+(\d+)\+$")
 ESIK_RE    = re.compile(r"^(.*?)\s+(\d+)\+$")
 
+
 def id_norm(x):
     s = str(x or "").strip()
     return s[:-2] if s.endswith(".0") else s
 
+
 def norm_tr(s):
     return str(s or "").translate(TR_CEVIR).lower().strip()
+
 
 def temiz_ad(s):
     s = str(s or "").translate(TR_CEVIR)
@@ -66,9 +85,45 @@ def temiz_ad(s):
         s = s.replace(ek, "")
     return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
+
 def kategori_etiketleri(ev_ad, dep_ad, lig_ad=""):
     txt = f"{ev_ad} {dep_ad} {lig_ad}"
     return bool(KADIN_RE.search(txt)), bool(GENC_RE.search(txt))
+
+
+def power_vig_free_map(opt_map, target_sum=1.0):
+    """
+    v13.8 Saf Python Power Method (scipy gerektirmez):
+    sum((1/o_i)^k) = target_sum denklemini ikiye bölme (bisection) ile çözer.
+    Çifte Şans (3 seçenekli) için target_sum=2.0, diğer tam pazarlar için 1.0.
+    """
+    keys = list(opt_map.keys())
+    inv  = [1.0 / float(opt_map[k]) for k in keys]
+    s    = sum(inv)
+    if s <= 0.0:
+        return {k: target_sum / max(1, len(keys)) for k in keys}
+    if s <= target_sum + 1e-6 or len(keys) < 2:
+        return {k: max(1e-4, min(1.0 - 1e-4, v * (target_sum / s))) for k, v in zip(keys, inv)}
+    lo, hi = 1.0, 20.0
+    f_lo = sum(v ** lo for v in inv) - target_sum
+    f_hi = sum(v ** hi for v in inv) - target_sum
+    if f_lo > 0.0 and f_hi < 0.0:
+        for _ in range(42):
+            mid = 0.5 * (lo + hi)
+            if sum(v ** mid for v in inv) - target_sum > 0.0:
+                lo = mid
+            else:
+                hi = mid
+        k_opt = 0.5 * (lo + hi)
+        return {k: max(1e-4, min(1.0 - 1e-4, v ** k_opt)) for k, v in zip(keys, inv)}
+    return {k: max(1e-4, min(1.0 - 1e-4, v * (target_sum / s))) for k, v in zip(keys, inv)}
+
+
+def atomik_parquet(df, path):
+    tmp = path + ".tmp"
+    df.to_parquet(tmp, index=False)
+    os.replace(tmp, path)
+
 
 def get_json(url, params=None, sessiz=False):
     for deneme in range(3):
@@ -88,6 +143,7 @@ def get_json(url, params=None, sessiz=False):
             time.sleep(0.8)
     return None
 
+
 def fotmob_next_data(url):
     for deneme in range(2):
         try:
@@ -103,8 +159,161 @@ def fotmob_next_data(url):
             time.sleep(0.5)
     return None
 
+
 # ==============================================================================
-# 1. İDDAA LİG & PAZAR ÇÖZÜCÜ
+# 0. KAMBİ ÇOKLU OPERATÖR YEDEKLİ (ub -> leo -> paf -> ubse) SHARP KAPANIŞ KATMANI
+# ==============================================================================
+def _kambi_hdr(op=None):
+    orig = KAMBI_OP_INFO.get(op or KAMBI_OP, ("https://www.unibet.com", "GB"))[0]
+    return {
+        "Accept": "application/json",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Origin": orig,
+        "Referer": orig + "/",
+    }
+
+
+def _kambi_get_yedekli(path_template, timeout=7):
+    global KAMBI_OP
+    sirali = [KAMBI_OP] + [op for op, _, _ in KAMBI_OPS_LIST if op != KAMBI_OP]
+    for op in sirali[:3]:
+        mkt = KAMBI_OP_INFO.get(op, ("https://www.unibet.com", "GB"))[1]
+        u   = path_template.format(op=op, mkt=mkt)
+        try:
+            r = creq.get(u, impersonate="chrome", headers=_kambi_hdr(op), timeout=timeout)
+            if r.status_code == 200:
+                KAMBI_OP = op
+                return r.json() or {}
+            if r.status_code not in (403, 429, 500, 502, 503, 504):
+                return None
+        except Exception:
+            continue
+    return None
+
+
+def kambi_indeks_yukle():
+    """Tek istekle Kambi'nin yaklaşan futbol maçlarını çeker (hata olursa sessizce [] döner)."""
+    global KAMBI_INDEKS
+    if not KAMBI_AKTIF:
+        KAMBI_INDEKS = []
+        return []
+    d_j = _kambi_get_yedekli(
+        "https://eu-offering-api.kambicdn.com/offering/v2018/{op}/listView/football/all/all/all/matches.json?lang=en_GB&market={mkt}&onlyParticipants=false",
+        timeout=9,
+    )
+    if not d_j:
+        KAMBI_INDEKS = []
+        return []
+    out = []
+    for x in (d_j.get("events") or []):
+        e = x.get("event") or {}
+        eid = e.get("id")
+        hn, an, st_s = str(e.get("homeName") or ""), str(e.get("awayName") or ""), str(e.get("start") or "")
+        if not (eid and hn and an and st_s):
+            continue
+        dt_e = pd.to_datetime(st_s, utc=True, errors="coerce")
+        if pd.isna(dt_e):
+            continue
+        path_s = " / ".join(str(p.get("name") or "") for p in (e.get("path") or []))
+        ik, ig = kategori_etiketleri(hn, an, path_s)
+        out.append({
+            "kmb_id": int(eid), "ts": int(dt_e.timestamp()),
+            "hn_t": temiz_ad(hn), "an_t": temiz_ad(an),
+            "kadin": ik, "genc": ig,
+        })
+    KAMBI_INDEKS = out
+    return out
+
+
+def kambi_eslestir(hn, an, lig_ad, ts_m):
+    if not KAMBI_INDEKS:
+        return None
+    fk, fg = kategori_etiketleri(hn, an, lig_ad)
+    e1, d1 = temiz_ad(hn), temiz_ad(an)
+    en_iyi, en_sk = None, 0.0
+    for it in KAMBI_INDEKS:
+        if abs(it["ts"] - ts_m) > 7200:
+            continue
+        if it["kadin"] != fk or it["genc"] != fg:
+            continue
+        sk = 0.5 * (SequenceMatcher(None, e1, it["hn_t"]).ratio() + SequenceMatcher(None, d1, it["an_t"]).ratio())
+        if sk > en_sk:
+            en_sk, en_iyi = sk, it
+    return en_iyi if en_sk >= 0.70 else None
+
+
+def kambi_pazar_cek(kmb_meta):
+    if not kmb_meta:
+        return {}
+    d_ev = _kambi_get_yedekli(
+        f"https://eu-offering-api.kambicdn.com/offering/v2018/{{op}}/betoffer/event/{kmb_meta['kmb_id']}.json?lang=en_GB&market={{mkt}}&includeParticipants=true",
+        timeout=8,
+    )
+    if not d_ev:
+        return {}
+    bos = d_ev.get("betOffers") or []
+    hn_t, an_t = kmb_meta["hn_t"], kmb_meta["an_t"]
+    out = {}
+    for b in bos:
+        crit = b.get("criterion") or {}
+        lbl  = str(crit.get("label") or "").strip()
+        lb_l = lbl.lower()
+        outs = b.get("outcomes") or []
+        if len(outs) < 2:
+            continue
+        opt_map, lines = {}, set()
+        valid = True
+        for o in outs:
+            od_raw = o.get("odds")
+            if not od_raw or int(od_raw) <= 1010:
+                valid = False
+                break
+            od_f = round(int(od_raw) / 1000.0, 3)
+            olbl = str(o.get("label") or o.get("type") or "").strip()
+            opt_map[olbl] = od_f
+            if o.get("line") is not None:
+                lines.add(round(float(o["line"]) / 1000.0, 2))
+        if (not valid) or (len(opt_map) < 2):
+            continue
+
+        pow_p  = power_vig_free_map(opt_map, target_sum=1.0)
+        line_v = next(iter(lines)) if len(lines) == 1 else None
+        line_s = f"{line_v:.1f}" if (line_v is not None and abs(line_v * 2 - round(line_v * 2)) < 0.01) else ""
+
+        def _ek(pz_k, kmb_lbl):
+            if kmb_lbl in opt_map:
+                out[pz_k] = (round(opt_map[kmb_lbl], 3), round(pow_p[kmb_lbl] * 100.0, 2))
+
+        if lb_l == "total corners" and line_s in ("7.5", "8.5", "9.5", "10.5", "11.5", "12.5"):
+            _ek(f"Korner {line_s} Üst", "Over"); _ek(f"Korner {line_s} Alt", "Under")
+        elif lb_l == "total corners - 1st half" and line_s in ("3.5", "4.5", "5.5"):
+            _ek(f"İY Korner {line_s} Üst", "Over"); _ek(f"İY Korner {line_s} Alt", "Under")
+        elif lb_l == "most corners" and len(opt_map) == 3:
+            _ek("Çok Korner 1", "1"); _ek("Çok Korner 2", "2")
+        elif lb_l.startswith("total corners by ") and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5"):
+            t_nm = temiz_ad(lbl[len("Total Corners by "):])
+            sh_r = SequenceMatcher(None, t_nm, hn_t).ratio()
+            sa_r = SequenceMatcher(None, t_nm, an_t).ratio()
+            if max(sh_r, sa_r) >= 0.62:
+                tf = "Ev" if sh_r >= sa_r else "Dep"
+                _ek(f"{tf} Korner {line_s} Üst", "Over"); _ek(f"{tf} Korner {line_s} Alt", "Under")
+        elif lb_l == "total cards" and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5", "7.5"):
+            _ek(f"Kart {line_s} Üst", "Over"); _ek(f"Kart {line_s} Alt", "Under")
+        elif lb_l == "total cards - 1st half" and line_s in ("1.5", "2.5"):
+            _ek(f"İY Kart {line_s} Üst", "Over"); _ek(f"İY Kart {line_s} Alt", "Under")
+        elif lb_l == "total goals" and line_s in ("1.5", "2.5", "3.5"):
+            _ek(f"Gol {line_s} Üst", "Over"); _ek(f"Gol {line_s} Alt", "Under")
+        elif lb_l == "total goals - 1st half" and line_s in ("0.5", "1.5"):
+            _ek(f"İY {line_s} Üst", "Over"); _ek(f"İY {line_s} Alt", "Under")
+        elif lb_l == "both teams to score":
+            _ek("KG Var", "Yes"); _ek("KG Yok", "No")
+        elif lb_l == "full time" and set(opt_map.keys()) == {"1", "X", "2"}:
+            _ek("MS 1", "1"); _ek("MS X", "X"); _ek("MS 2", "2")
+    return out
+
+
+# ==============================================================================
+# 1. İDDAA LİG & PAZAR ÇÖZÜCÜ (v13.8 POWER METHOD + ÇS 2.0 + 12.5 KORNER)
 # ==============================================================================
 def lig_haritasi_olustur(ev_raw, cfg_raw):
     lmap = {}
@@ -147,6 +356,7 @@ def lig_haritasi_olustur(ev_raw, cfg_raw):
 
     return lmap
 
+
 def lig_adi_bul(e, det_data, lig_map):
     for obj in (e, det_data or {}):
         if not isinstance(obj, dict): continue
@@ -163,6 +373,7 @@ def lig_adi_bul(e, det_data, lig_map):
                 return lig_map[cid]
     cid_son = id_norm(e.get("ci") or e.get("cid") or (det_data or {}).get("ci") or "")
     return f"Lig_{cid_son}" if cid_son else "Bilinmiyor"
+
 
 def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
     mac_pz, tk_pz, oy_pz, tk_gorulen = {}, [], [], set()
@@ -217,16 +428,19 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
         opt_map = {str(o.get("n") or "").strip(): float(o.get("odd")) for o in opts}
         imp = sum(1.0 / v for v in opt_map.values())
         if imp <= 0: continue
-        marj_p = max(0.0, (imp - 1.0) * 100.0)
+        is_cs = ("cifte sans" in ad_l) and all(x not in ad_l for x in ("yari", "kart", "oyuncu")) and (len(opt_map) == 3)
+        hedef_top = 2.0 if is_cs else 1.0
+        marj_p = max(0.0, (imp / hedef_top - 1.0) * 100.0)
+        pow_p  = power_vig_free_map(opt_map, target_sum=hedef_top)
         def ekle(k, opt_n):
             if opt_n in opt_map:
-                mac_pz[k] = {"oran": opt_map[opt_n], "piy_p": (1.0 / opt_map[opt_n]) / imp, "marj": marj_p}
+                mac_pz[k] = {"oran": opt_map[opt_n], "piy_p": pow_p[opt_n], "marj": marj_p}
 
-        if kod == "2_48" and sov in ("7.5", "8.5", "9.5", "10.5", "11.5"):
+        if kod == "2_48" and sov in ("7.5", "8.5", "9.5", "10.5", "11.5", "12.5"):
             ekle(f"Korner {sov} Üst", "Üst"); ekle(f"Korner {sov} Alt", "Alt")
         elif kod == "2_49" and sov in ("3.5", "4.5", "5.5"):
             ekle(f"İY Korner {sov} Üst", "Üst"); ekle(f"İY Korner {sov} Alt", "Alt")
-        elif kod == "2_52":
+        elif kod == "2_52" and sov in ("", "0", "0.0"):
             ekle("Çok Korner 1", "1"); ekle("Çok Korner 2", "2")
         elif kod == "2_822" and sov in ("3.5", "4.5", "5.5", "6.5"):
             ekle(f"Ev Korner {sov} Üst", "Üst"); ekle(f"Ev Korner {sov} Alt", "Alt")
@@ -241,22 +455,22 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
         elif kod == "2_700" and sov == "2.5":
             for on_r, ov in opt_map.items():
                 ol = norm_tr(on_r)
-                if "ust" in ol and "var" in ol:   mac_pz["KG Var & 2.5 Üst"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif "alt" in ol and "yok" in ol: mac_pz["KG Yok & 2.5 Alt"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
+                if "ust" in ol and "var" in ol:   mac_pz["KG Var & 2.5 Üst"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif "alt" in ol and "yok" in ol: mac_pz["KG Yok & 2.5 Alt"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
         elif kod == "2_698":
             for on_r, ov in opt_map.items():
                 ol = norm_tr(on_r)
-                if re.match(r"^1\b", ol) and "var" in ol:   mac_pz["MS 1 & KG Var"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif re.match(r"^2\b", ol) and "var" in ol: mac_pz["MS 2 & KG Var"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif re.match(r"^1\b", ol) and "yok" in ol: mac_pz["MS 1 & KG Yok"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif re.match(r"^2\b", ol) and "yok" in ol: mac_pz["MS 2 & KG Yok"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
+                if re.match(r"^1\b", ol) and "var" in ol:   mac_pz["MS 1 & KG Var"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif re.match(r"^2\b", ol) and "var" in ol: mac_pz["MS 2 & KG Var"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif re.match(r"^1\b", ol) and "yok" in ol: mac_pz["MS 1 & KG Yok"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif re.match(r"^2\b", ol) and "yok" in ol: mac_pz["MS 2 & KG Yok"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
         elif kod in ("2_7", "2_618", "2_703") and sov in ("1.5", "2.5", "3.5"):
             for on_r, ov in opt_map.items():
                 ol = norm_tr(on_r)
-                if re.match(r"^1\b", ol) and "ust" in ol and sov in ("1.5", "2.5"): mac_pz[f"MS 1 & {sov} Üst"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif re.match(r"^2\b", ol) and "ust" in ol and sov in ("1.5", "2.5"): mac_pz[f"MS 2 & {sov} Üst"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif re.match(r"^1\b", ol) and "alt" in ol and sov == "3.5": mac_pz["MS 1 & 3.5 Alt"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
-                elif re.match(r"^2\b", ol) and "alt" in ol and sov == "3.5": mac_pz["MS 2 & 3.5 Alt"] = {"oran": ov, "piy_p": (1.0/ov)/imp, "marj": marj_p}
+                if re.match(r"^1\b", ol) and "ust" in ol and sov in ("1.5", "2.5"): mac_pz[f"MS 1 & {sov} Üst"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif re.match(r"^2\b", ol) and "ust" in ol and sov in ("1.5", "2.5"): mac_pz[f"MS 2 & {sov} Üst"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif re.match(r"^1\b", ol) and "alt" in ol and sov == "3.5": mac_pz["MS 1 & 3.5 Alt"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
+                elif re.match(r"^2\b", ol) and "alt" in ol and sov == "3.5": mac_pz["MS 2 & 3.5 Alt"] = {"oran": ov, "piy_p": pow_p[on_r], "marj": marj_p}
         elif ad_l in ("mac sonucu", "mac sonu") or (set(opt_map.keys()) == {"1", "0", "2"} and all(x not in ad_l for x in ("yari","handikap","korner","kart"))):
             ekle("MS 1", "1"); ekle("MS X", "0"); ekle("MS 2", "2")
         elif "cifte sans" in ad_l and all(x not in ad_l for x in ("yari", "kart", "oyuncu")):
@@ -276,8 +490,9 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
             if sov in ("0.5", "1.5"): ekle(f"İY {sov} Üst", "Üst"); ekle(f"İY {sov} Alt", "Alt")
     return mac_pz, tk_pz, oy_pz
 
+
 def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
-    """Bir grup maçın o anki İddaa oranlarını çeker ve kalan_sn ile paketler."""
+    """Bir grup maçın o anki İddaa + Kambi Sharp oranlarını paralel çeker ve kalan_sn ile paketler."""
     def _tek(item):
         e, ts_m = item
         iid = id_norm(e["i"])
@@ -293,7 +508,7 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
             return []
         now_dt = datetime.now(timezone.utc)
         kalan_ham = int(round(ts_m - now_dt.timestamp()))
-        if sniper_turu and kalan_ham < 0:
+        if kalan_ham < 0:
             return []
         kalan_sn = max(0, kalan_ham)
         kalan_dk = round(kalan_sn / 60.0, 2)
@@ -301,6 +516,13 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
         hn, an   = str(e["hn"]), str(e["an"])
         lig_ad   = lig_adi_bul(e, det_data, lig_map)
         mac_pz, tk_pz, oy_pz = iddaa_tam_coz(mlist, market_cfg, temiz_ad(hn), temiz_ad(an))
+
+        kmb_pz = {}
+        if KAMBI_AKTIF and KAMBI_INDEKS:
+            km = kambi_eslestir(hn, an, lig_ad, ts_m)
+            if km:
+                kmb_pz = kambi_pazar_cek(km)
+
         mac_dt_utc = datetime.fromtimestamp(ts_m, tz=timezone.utc)
         ay_key = mac_dt_utc.strftime("%Y_%m")
         dt_str = mac_dt_utc.strftime("%Y-%m-%d %H:%M:%S")
@@ -310,19 +532,24 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
             "ay_key": ay_key, "iddaa_id": iid, "mac_dt_utc": dt_str, "lig": lig_ad,
             "hn": hn, "an": an, "mbs": mbc, "kalan_dk": kalan_dk, "kalan_sn": kalan_sn,
             "yakalama_utc": now_iso, "sonuc": "BEKLIYOR", "gerceklesen": "",
+            "kmb_oran": float("nan"), "kmb_piy": float("nan"),
         }
         rows = []
         for sec, v in mac_pz.items():
+            ko, kp = kmb_pz.get(sec, (float("nan"), float("nan")))
             rows.append(dict(base, tur="MAC", secim=sec, oran=round(float(v["oran"]), 3),
-                             piy=round(float(v["piy_p"]) * 100.0, 2), marj=round(float(v.get("marj", 0.0)), 2)))
+                             piy=round(float(v["piy_p"]) * 100.0, 2), marj=round(float(v.get("marj", 0.0)), 2),
+                             kmb_oran=ko, kmb_piy=kp))
         for it in tk_pz:
             oran = float(it["oran"])
             rows.append(dict(base, tur="TK", secim=f"{it['tf']} {it['tip']} {it['esik']}+", oran=round(oran, 3),
-                             piy=round(min(0.95, TEK_YON_MARJ / oran) * 100.0, 2), marj=round((1.0/TEK_YON_MARJ - 1.0)*100.0, 2)))
+                             piy=round(min(0.95, TEK_YON_MARJ_TK / oran) * 100.0, 2),
+                             marj=round((1.0 / TEK_YON_MARJ_TK - 1.0) * 100.0, 2)))
         for it in oy_pz:
             oran = float(it["oran"])
             rows.append(dict(base, tur="OY", secim=f"OY|{it['tip']}|{it['esik']}|{it['ad_t']}", oran=round(oran, 3),
-                             piy=round(min(0.95, TEK_YON_MARJ / oran) * 100.0, 2), marj=round((1.0/TEK_YON_MARJ - 1.0)*100.0, 2)))
+                             piy=round(min(0.95, TEK_YON_MARJ_OY / oran) * 100.0, 2),
+                             marj=round((1.0 / TEK_YON_MARJ_OY - 1.0) * 100.0, 2)))
         return rows
 
     out = []
@@ -330,6 +557,7 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
         for fut in as_completed([ex.submit(_tek, it) for it in batch]):
             out.extend(fut.result())
     return out
+
 
 # ==============================================================================
 # 2. FOTMOB OTOMATİK SKOR / KORNER / KART / ŞUT / OYUNCU SONUÇLANDIRICI
@@ -340,6 +568,7 @@ def _sayi_al(v):
         return float(str(v).split("(")[0].split("/")[0].strip())
     except Exception:
         return None
+
 
 def _fotmob_gun_maclari_cek(tarih_ymd):
     """Belirli gün (YYYYMMDD) için FotMob bitmiş maçlarını toplar."""
@@ -392,6 +621,7 @@ def _fotmob_gun_maclari_cek(tarih_ymd):
             maclar.extend(res)
     return list({m["mid"]: m for m in maclar}.values())
 
+
 def _period_stat_oku(per_dict):
     out = {}
     if not isinstance(per_dict, dict):
@@ -407,6 +637,7 @@ def _period_stat_oku(per_dict):
                 if k:
                     out[str(k).strip().lower()] = (v0, v1)
     return out
+
 
 def _fotmob_mac_detay_cek(mid):
     data = fotmob_next_data(f"https://www.fotmob.com/match/{mid}")
@@ -432,7 +663,6 @@ def _fotmob_mac_detay_cek(mid):
     if eg == 0 and dg == 0:
         iy_eg, iy_dg = 0.0, 0.0
 
-    # 1) Header / matchFacts halfs alanlarından İY skoru oku
     if iy_eg is None:
         for h_obj in (st.get("halfs"), (c.get("matchFacts") or {}).get("halfs")):
             if not isinstance(h_obj, dict):
@@ -452,9 +682,7 @@ def _fotmob_mac_detay_cek(mid):
             if iy_eg is not None:
                 break
 
-    # 2) Yedek: Maç olaylarından (HT ayracı ve <=45. dk golleri) İY skorunu hesapla
     if iy_eg is None and evs:
-        # 2a) Half (HT) olayı içinde skor varsa al
         for ev in evs:
             if str(ev.get("type") or "").lower() != "half":
                 continue
@@ -474,7 +702,6 @@ def _fotmob_mac_detay_cek(mid):
                 if iy_eg is not None:
                     break
 
-        # 2b) Gol olaylarından <=45 dk (45+ dahil) say
         if iy_eg is None:
             fh_goals = []
             has_any_goal_or_ht = False
@@ -514,7 +741,6 @@ def _fotmob_mac_detay_cek(mid):
             elif has_any_goal_or_ht or len(evs) >= 2:
                 iy_eg, iy_dg = 0.0, 0.0
 
-    # Tutarlılık kontrolü: İY golleri maç sonu gollerini geçemez
     if iy_eg is not None and iy_dg is not None:
         if iy_eg < 0 or iy_dg < 0 or iy_eg > eg or iy_dg > dg:
             iy_eg, iy_dg = None, None
@@ -528,15 +754,15 @@ def _fotmob_mac_detay_cek(mid):
                 return sdict[k]
         return (None, None)
 
-    ek, dk       = bul(s_all, ("corners",))
-    iy_ek, iy_dk = bul(s_fh,  ("corners",))
-    es, ds       = bul(s_all, ("yellow_cards", "yellow cards"))
-    ekr, dkr     = bul(s_all, ("red_cards", "red cards"))
-    iy_es, iy_ds = bul(s_fh,  ("yellow_cards", "yellow cards"))
-    iy_ekr, iy_dkr = bul(s_fh, ("red_cards", "red cards"))
-    esh, dsh     = bul(s_all, ("total_shots", "total shots"))
-    eis, dis     = bul(s_all, ("shotsontarget", "shots on target"))
-    efl, dfl     = bul(s_all, ("fouls", "fouls committed"))
+    ek, dk         = bul(s_all, ("corners",))
+    iy_ek, iy_dk   = bul(s_fh,  ("corners",))
+    es, ds         = bul(s_all, ("yellow_cards", "yellow cards"))
+    ekr, dkr       = bul(s_all, ("red_cards", "red cards"))
+    iy_es, iy_ds   = bul(s_fh,  ("yellow_cards", "yellow cards"))
+    iy_ekr, iy_dkr = bul(s_fh,  ("red_cards", "red cards"))
+    esh, dsh       = bul(s_all, ("total_shots", "total shots"))
+    eis, dis       = bul(s_all, ("shotsontarget", "shots on target"))
+    efl, dfl       = bul(s_all, ("fouls", "fouls committed"))
 
     if es is None or ds is None:
         if evs:
@@ -579,6 +805,7 @@ def _fotmob_mac_detay_cek(mid):
         "ev_sut": esh, "dep_sut": dsh, "ev_isb_sut": eis, "dep_isb_sut": dis,
         "ev_faul": efl, "dep_faul": dfl, "pstats": pstats_out,
     }
+
 
 def secim_sonuclandir(tur, secim, rec):
     if tur == "OY":
@@ -717,6 +944,7 @@ def secim_sonuclandir(tur, secim, rec):
 
     return None, ""
 
+
 def arsiv_sonuclandir(ay_dosyalari):
     """Bitiş saati 2.5+ saat geçmiş ama henüz çözülmemiş maçları FotMob'dan kapatır."""
     now_utc = datetime.now(timezone.utc)
@@ -727,7 +955,10 @@ def arsiv_sonuclandir(ay_dosyalari):
 
     for ay_key, pq_path in sorted(ay_dosyalari.items()):
         df = pd.read_parquet(pq_path)
-        for col, df_v in [("sonuc", "BEKLIYOR"), ("gerceklesen", ""), ("kalan_sn", -1), ("lig", "Bilinmiyor")]:
+        for col, df_v in [
+            ("sonuc", "BEKLIYOR"), ("gerceklesen", ""), ("kalan_sn", -1),
+            ("lig", "Bilinmiyor"), ("kmb_oran", float("nan")), ("kmb_piy", float("nan")),
+        ]:
             if col not in df.columns:
                 df[col] = df_v
 
@@ -741,7 +972,6 @@ def arsiv_sonuclandir(ay_dosyalari):
         if bek.empty:
             continue
 
-        # Önce hiç çözülmemiş (0 kapalı pazar) maçlara öncelik ver; kısmen çözülenler diğerlerini tıkamasın
         coz_say = df.groupby("iddaa_id")["sonuc"].apply(lambda s: int(s.isin(["WIN", "LOSE", "VOID"]).sum()))
         bek_maclar = bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "dt_tmp"]].copy()
         bek_maclar["kismi_mi"] = bek_maclar["iddaa_id"].map(coz_say).fillna(0).gt(0).astype(int)
@@ -793,7 +1023,7 @@ def arsiv_sonuclandir(ay_dosyalari):
 
         if ay_coz > 0:
             df = df.drop(columns=["dt_tmp"]).sort_values(["mac_dt_utc", "lig", "hn", "an", "oran", "secim"], ascending=[False, True, True, True, True, True]).reset_index(drop=True)
-            df.to_parquet(pq_path, index=False)
+            atomik_parquet(df, pq_path)
             excel_yaz(df, os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx"))
             degisen_aylar.add(ay_key)
             toplam_cozulen_mac += len(detay_map)
@@ -805,8 +1035,9 @@ def arsiv_sonuclandir(ay_dosyalari):
         print("ℹ️ Sonuçlandırılacak yeni bitmiş maç eşleşmedi.")
     return degisen_aylar
 
+
 # ==============================================================================
-# 3. SADE, ORANA GÖRE SIRALI & SKORLU EXCEL ÜRETİCİ
+# 3. SADE, ORANA GÖRE SIRALI, KAMBİ SHARP & SKORLU EXCEL ÜRETİCİ
 # ==============================================================================
 def _oy_etiket_okunur(sec):
     prc = str(sec or "").split("|", 3)
@@ -814,6 +1045,7 @@ def _oy_etiket_okunur(sec):
     tip, esik, ad = prc[1], prc[2], prc[3].title()
     tmap = {"gol": "Gol Atar", "isb": f"İsb.Şut {esik}+", "sut": f"Şut {esik}+", "kurt": f"Kurtarış {esik}+", "kart": "Kart Görür", "tck": f"Top Çalma {esik}+"}
     return f"{ad} - {tmap.get(tip, tip)}"
+
 
 def _kalan_etiket(kalan_sn, kalan_dk):
     if pd.notna(kalan_sn) and int(kalan_sn) >= 0:
@@ -823,6 +1055,7 @@ def _kalan_etiket(kalan_sn, kalan_dk):
         sn = int(round(float(kalan_dk) * 60))
         return f"{sn} sn" if sn < 120 else f"{sn // 60} dk"
     return "-"
+
 
 def excel_yaz(df_ay, xlsx_path):
     wb = Workbook()
@@ -839,7 +1072,7 @@ def excel_yaz(df_ay, xlsx_path):
     sonuc_tr = {"WIN": "TUTTU", "LOSE": "YATTI", "VOID": "İPTAL", "BEKLIYOR": "BEKLİYOR"}
 
     def sayfa_doldur(ws, df_sub, oy_mi=False):
-        cols = ["Kapanış Oranı", "Bahis Türü", "Lig", "Maç", "Skor / Gerçekleşen", "Sonuç", "Kapanışa Kala", "Tarih"]
+        cols = ["Kapanış Oranı", "Kambi Kapanış", "Bahis Türü", "Lig", "Maç", "Skor / Gerçekleşen", "Sonuç", "Kapanışa Kala", "Tarih"]
         ws.append(cols)
         for ci in range(1, len(cols) + 1):
             c = ws.cell(row=1, column=ci)
@@ -854,14 +1087,18 @@ def excel_yaz(df_ay, xlsx_path):
                 snc_k = str(getattr(r, "sonuc", "BEKLIYOR") or "BEKLIYOR")
                 ger_s = str(getattr(r, "gerceklesen", "") or "")
                 kal_s = _kalan_etiket(getattr(r, "kalan_sn", -1), getattr(r, "kalan_dk", None))
-                ws.append([round(float(r.oran), 2), bahis, str(getattr(r, "lig", "") or "Bilinmiyor"),
+                ko_v  = getattr(r, "kmb_oran", None)
+                ko_c  = round(float(ko_v), 2) if (ko_v is not None and pd.notna(ko_v)) else None
+                ws.append([round(float(r.oran), 2), ko_c, bahis, str(getattr(r, "lig", "") or "Bilinmiyor"),
                            f"{r.hn} - {r.an}", ger_s, sonuc_tr.get(snc_k, snc_k), kal_s, dt_s])
 
         for ri in range(2, ws.max_row + 1):
             c_o = ws.cell(row=ri, column=1)
             c_o.number_format = "0.00"; c_o.alignment = al_right
-            ws.cell(row=ri, column=5).alignment = al_center
-            c_s = ws.cell(row=ri, column=6)
+            c_k = ws.cell(row=ri, column=2)
+            c_k.number_format = "0.00"; c_k.alignment = al_right
+            ws.cell(row=ri, column=6).alignment = al_center
+            c_s = ws.cell(row=ri, column=7)
             c_s.alignment = al_center
             if c_s.value == "TUTTU":
                 c_s.fill = win_fill; c_s.font = win_font
@@ -869,11 +1106,11 @@ def excel_yaz(df_ay, xlsx_path):
                 c_s.fill = lose_fill; c_s.font = lose_font
             elif c_s.value == "İPTAL":
                 c_s.fill = void_fill
-            ws.cell(row=ri, column=7).alignment = al_center
+            ws.cell(row=ri, column=8).alignment = al_center
 
         ws.freeze_panes = "A2"
         ws.auto_filter.ref = f"A1:{get_column_letter(len(cols))}{max(1, ws.max_row)}"
-        widths = [15, 26 if not oy_mi else 34, 28, 32, 24, 12, 14, 18]
+        widths = [15, 14, 26 if not oy_mi else 34, 28, 32, 24, 12, 14, 18]
         for ci, gen in enumerate(widths, 1):
             ws.column_dimensions[get_column_letter(ci)].width = gen
 
@@ -886,10 +1123,13 @@ def excel_yaz(df_ay, xlsx_path):
         ws_oy = wb.create_sheet(title="Oyuncu_Oranlari")
         sayfa_doldur(ws_oy, df_oy_sub, oy_mi=True)
 
-    wb.save(xlsx_path)
+    tmp_x = xlsx_path + ".tmp.xlsx"
+    wb.save(tmp_x)
+    os.replace(tmp_x, xlsx_path)
+
 
 # ==============================================================================
-# 4. ANA AKIŞ: SNİPER KAPANIŞ YAKALAMA + ARŞİV KAYDI + SONUÇLANDIRMA
+# 4. ANA AKIŞ: SNİPER KAPANIŞ YAKALAMA (İDDAA + KAMBİ) + ARŞİV + SONUÇLANDIRMA
 # ==============================================================================
 def main():
     t0 = time.time()
@@ -918,7 +1158,13 @@ def main():
         if MIN_KALA_DK <= kalan_dk <= PENCERE_DK:
             hedef.append((e, ts_m))
 
-    print(f"📡 Bülten: {len(events)} maç | Lig haritası: {len(lig_map)} | Pencere ({MIN_KALA_DK:.0f}..{PENCERE_DK:.0f} dk): {len(hedef)} maç")
+    if hedef and KAMBI_AKTIF:
+        kmb_n = len(kambi_indeks_yukle())
+        kmb_bilgi = f" | Kambi({KAMBI_OP}): {kmb_n} maç"
+    else:
+        kmb_bilgi = ""
+
+    print(f"📡 Bülten: {len(events)} maç | Lig haritası: {len(lig_map)} | Pencere ({MIN_KALA_DK:.0f}..{PENCERE_DK:.0f} dk): {len(hedef)} maç{kmb_bilgi}")
 
     tum_yeni = []
     if hedef:
@@ -934,6 +1180,10 @@ def main():
                 batch = gruplar[ts_m]
                 for hedef_sn in SNIPER_HEDEFLER:
                     bekle = (ts_m - hedef_sn) - time.time()
+                    # Sert süre koruması: GitHub timeout'a kalmadan mutlaka commit/push'a geç!
+                    if (time.time() - t0) + max(0.0, bekle) + 90.0 > MAX_CALISMA_SN:
+                        print(f"⏱️ Süre bütçesi tavanına ulaşıldı ({MAX_CALISMA_SN:.0f} sn) — kalan bekleme atlanıyor, kayıt korunacak.")
+                        break
                     if bekle > 1.0:
                         print(f"🎯 Sniper bekliyor: {len(batch)} maç (T-{int(hedef_sn)} sn için {bekle:.0f} sn uyku)...")
                         time.sleep(bekle)
@@ -942,7 +1192,8 @@ def main():
                         if sn_rows:
                             tum_yeni.extend(sn_rows)
                             min_sn = min(r["kalan_sn"] for r in sn_rows)
-                            print(f"   ⚡ T-{int(hedef_sn)} sn çekildi -> {len(batch)} maç | {len(sn_rows):,} pazar (en yakın: {min_sn} sn)")
+                            kmb_hit = sum(1 for r in sn_rows if pd.notna(r.get("kmb_oran")))
+                            print(f"   ⚡ T-{int(hedef_sn)} sn çekildi -> {len(batch)} maç | {len(sn_rows):,} pazar (Kambi:{kmb_hit:,} | en yakın: {min_sn} sn)")
 
     top_ek, top_gunc = 0, 0
     if tum_yeni:
@@ -950,15 +1201,22 @@ def main():
         for ay_key, grp in df_yeni.groupby("ay_key"):
             pq_path   = os.path.join(DATA_DIR, f"kapanis_{ay_key}.parquet")
             xlsx_path = os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx")
-            grp_clean = (
-                grp.drop(columns=["ay_key"])
-                .sort_values("kalan_sn", ascending=True)
-                .drop_duplicates(subset=["iddaa_id", "secim"], keep="first")
-            )
+            # Aynı (iddaa_id, secim) için en düşük kalan_sn'yi tut; Kambi boş geldiyse önceki turdan miras al
+            grp_sorted = grp.drop(columns=["ay_key"]).sort_values("kalan_sn", ascending=True)
+            kmb_fallback = {}
+            for rr in grp_sorted.to_dict("records"):
+                kk = (rr["iddaa_id"], rr["secim"])
+                if kk not in kmb_fallback and pd.notna(rr.get("kmb_oran")):
+                    kmb_fallback[kk] = (rr["kmb_oran"], rr["kmb_piy"])
+            grp_clean = grp_sorted.drop_duplicates(subset=["iddaa_id", "secim"], keep="first").copy()
+
             if os.path.exists(pq_path):
                 df_old = pd.read_parquet(pq_path)
                 df_old["iddaa_id"] = df_old["iddaa_id"].map(id_norm)
-                for col, dv in [("lig", "Bilinmiyor"), ("kalan_sn", -1), ("sonuc", "BEKLIYOR"), ("gerceklesen", "")]:
+                for col, dv in [
+                    ("lig", "Bilinmiyor"), ("kalan_sn", -1), ("sonuc", "BEKLIYOR"),
+                    ("gerceklesen", ""), ("kmb_oran", float("nan")), ("kmb_piy", float("nan")),
+                ]:
                     if col not in df_old.columns:
                         df_old[col] = dv
                 rec_map = {(r["iddaa_id"], r["secim"]): r for r in df_old.to_dict("records")}
@@ -967,6 +1225,8 @@ def main():
 
             for row in grp_clean.to_dict("records"):
                 k = (row["iddaa_id"], row["secim"])
+                if pd.isna(row.get("kmb_oran")) and k in kmb_fallback:
+                    row["kmb_oran"], row["kmb_piy"] = kmb_fallback[k]
                 if k not in rec_map:
                     rec_map[k] = row
                     top_ek += 1
@@ -978,16 +1238,26 @@ def main():
                     if int(row["kalan_sn"]) <= prev_sn:
                         row["sonuc"]       = prev.get("sonuc", "BEKLIYOR")
                         row["gerceklesen"] = prev.get("gerceklesen", "")
+                        if pd.isna(row.get("kmb_oran")) and pd.notna(prev.get("kmb_oran")):
+                            row["kmb_oran"] = prev.get("kmb_oran")
+                            row["kmb_piy"]  = prev.get("kmb_piy")
                         rec_map[k] = row
                         top_gunc += 1
+                    elif pd.isna(prev.get("kmb_oran")) and pd.notna(row.get("kmb_oran")):
+                        prev["kmb_oran"] = row["kmb_oran"]
+                        prev["kmb_piy"]  = row["kmb_piy"]
+                        rec_map[k] = prev
 
-            df_out = pd.DataFrame(list(rec_map.values())).sort_values(["mac_dt_utc", "lig", "hn", "an", "oran", "secim"], ascending=[False, True, True, True, True, True]).reset_index(drop=True)
-            df_out.to_parquet(pq_path, index=False)
+            df_out = pd.DataFrame(list(rec_map.values())).sort_values(
+                ["mac_dt_utc", "lig", "hn", "an", "oran", "secim"],
+                ascending=[False, True, True, True, True, True],
+            ).reset_index(drop=True)
+            atomik_parquet(df_out, pq_path)
             excel_yaz(df_out, xlsx_path)
 
         print(f"✅ Kapanış arşivi güncellendi ({time.time()-t0:.1f} sn) | {len(hedef)} maç | +{top_ek:,} yeni | {top_gunc:,} güncellendi")
 
-    if SONUC_COZ_AKTIF:
+    if SONUC_COZ_AKTIF and (time.time() - t0) < (MAX_CALISMA_SN + 120.0):
         try:
             ay_dosyalari = {}
             for fn in os.listdir(DATA_DIR):
@@ -998,6 +1268,7 @@ def main():
                 arsiv_sonuclandir(ay_dosyalari)
         except Exception as exc:
             print(f"⚠️ Sonuçlandırma adımında hata (kapanış oranları korundu): {exc}")
+
 
 if __name__ == "__main__":
     main()
