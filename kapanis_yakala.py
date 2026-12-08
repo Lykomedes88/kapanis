@@ -14,21 +14,23 @@ from openpyxl.utils import get_column_letter
 from curl_cffi import requests as creq
 
 # ==============================================================================
-# İDDİAYENER v13.8 — SNİPER KAPANIŞ ORANI (İDDAA + KAMBİ SHARP) & SONUÇ BOTU
+# İDDİAYENER v13.9 — SNİPER KAPANIŞ ORANI (İDDAA + KAMBİ SHARP) & TAM SONUÇ BOTU
 # ==============================================================================
-PENCERE_DK       = float(os.environ.get("PENCERE_DK", "20"))
-MIN_KALA_DK      = float(os.environ.get("MIN_KALA_DK", "0"))
-SNIPER_AKTIF     = os.environ.get("SNIPER_AKTIF", "1") == "1"
-SNIPER_MAX_DK    = float(os.environ.get("SNIPER_MAX_DK", "22"))
-SNIPER_HEDEFLER  = (55.0, 20.0)   # Başlamaya 55 sn ve 20 sn kala son çekimler
-MAX_CALISMA_SN   = float(os.environ.get("MAX_CALISMA_SN", "1320"))  # 22 dk sert tavan -> commit/push asla timeout yemez
-KAMBI_AKTIF      = os.environ.get("KAMBI_AKTIF", "1") == "1"
-SONUC_COZ_AKTIF  = os.environ.get("SONUC_COZ_AKTIF", "1") == "1"
-MAX_SONUC_MAC    = int(os.environ.get("MAX_SONUC_MAC", "40"))
-DATA_DIR         = os.environ.get("DATA_DIR", "data")
-TR_TZ            = timezone(timedelta(hours=3))
-TEK_YON_MARJ_TK  = 0.82   # v13.8 uyumlu tek-yön takım/toplam ödeme oranı
-TEK_YON_MARJ_OY  = 0.81   # v13.8 uyumlu tek-yön oyuncu ödeme oranı
+PENCERE_DK        = float(os.environ.get("PENCERE_DK", "20"))
+MIN_KALA_DK       = float(os.environ.get("MIN_KALA_DK", "0"))
+SNIPER_AKTIF      = os.environ.get("SNIPER_AKTIF", "1") == "1"
+SNIPER_MAX_DK     = float(os.environ.get("SNIPER_MAX_DK", "22"))
+SNIPER_HEDEFLER   = (55.0, 20.0)   # Başlamaya 55 sn ve 20 sn kala son çekimler
+MAX_CALISMA_SN    = float(os.environ.get("MAX_CALISMA_SN", "1320"))  # 22 dk sert tavan -> commit/push asla timeout yemez
+KAMBI_AKTIF       = os.environ.get("KAMBI_AKTIF", "1") == "1"
+SONUC_COZ_AKTIF   = os.environ.get("SONUC_COZ_AKTIF", "1") == "1"
+# 0 = sınırsız (tüm eşleşen maçları lig önceliği + süre bütçesi ile çözer)
+MAX_SONUC_MAC     = int(os.environ.get("MAX_SONUC_MAC", "0"))
+SONUC_PENCERE_GUN = int(os.environ.get("SONUC_PENCERE_GUN", "14"))
+DATA_DIR          = os.environ.get("DATA_DIR", "data")
+TR_TZ             = timezone(timedelta(hours=3))
+TEK_YON_MARJ_TK   = 0.82   # v13.8 uyumlu tek-yön takım/toplam ödeme oranı
+TEK_YON_MARJ_OY   = 0.81   # v13.8 uyumlu tek-yön oyuncu ödeme oranı
 
 HDR_IDD = {
     "Origin": "https://www.iddaa.com",
@@ -59,12 +61,102 @@ YEDEK_FOTMOB_LIGLER = [
     199, 526, 530, 9375, 9227, 132, 133, 138, 209, 141, 151,
 ]
 
-TR_CEVIR   = str.maketrans("çğıöşüÇĞİÖŞÜ", "cgiosuCGIOSU")
-KADIN_RE   = re.compile(r"\((?:k|w|f)\)|\b(?:women|woman|frauen|ladies|femenino|femenina|feminine|femminile|vrouwen|kadin|wfc|wsl)\b", re.I)
-GENC_RE    = re.compile(r"\b(?:u19|u20|u21|u23|u-19|u-20|u-21|u-23|youth|primavera)\b", re.I)
+TR_CEVIR = str.maketrans({
+    "ç": "c", "ğ": "g", "ı": "i", "ö": "o", "ş": "s", "ü": "u",
+    "Ç": "c", "Ğ": "g", "İ": "i", "Ö": "o", "Ş": "s", "Ü": "u",
+    "ø": "o", "Ø": "o", "æ": "ae", "Æ": "ae", "œ": "oe", "Œ": "oe",
+    "ß": "ss", "ł": "l", "Ł": "l", "đ": "d", "Đ": "d", "ð": "d", "þ": "th",
+})
+KADIN_RE   = re.compile(r"\((?:k|w|f)\)|\b(?:women|woman|frauen|ladies|femenino|femenina|feminine|femminile|vrouwen|kadin|kadinlar|wfc|wsl)\b", re.I)
+GENC_RE    = re.compile(r"\b(?:u17|u18|u19|u20|u21|u23|u-17|u-18|u-19|u-20|u-21|u-23|youth|primavera|juvenil)\b", re.I)
 YARI_ON_RE = re.compile(r"^(?:iy|2y|1\.?\s*yari|2\.?\s*yari|ilk\s*yari|ikinci\s*yari)\b")
 TOP_ON_RE  = re.compile(r"^toplam\s+(\d+)\+$")
 ESIK_RE    = re.compile(r"^(.*?)\s+(\d+)\+$")
+
+# Başta veya sonda geçen kulüp kısaltmalarını + kuruluş yıllarını kelime sınırıyla temizler
+KULUP_EK_RE = re.compile(
+    r"\b(?:fc|cf|sc|afc|sk|fk|bk|ac|as|sv|vfb|rsc|ik|if|ca|cd|cs|ud|sd|rc|rcd|ad|ss|us|nk|gnk|hnk|pfk|bsc|tsv|fsv|ksv|rsv|spvgg|bb|jk|ec|se|cr|sl|kv|krc|ogc|osc|aj|usl|18\d\d|19\d\d|20\d\d|04|05|07|09)\b"
+)
+
+GENEL_KELIMELER = {
+    "united", "city", "town", "real", "athletic", "atletico", "sporting",
+    "dynamo", "dinamo", "olympique", "racing", "union", "inter", "nacional",
+    "central", "rovers", "wanderers", "albion", "county", "sport", "club",
+}
+
+TAKIM_ALIAS = {
+    "qpr": "queens park rangers",
+    "ob": "odense",
+    "odense boldklub": "odense",
+    "psv": "psv eindhoven",
+    "az": "az alkmaar",
+    "wolves": "wolverhampton",
+    "wolverhampton wanderers": "wolverhampton",
+    "west brom": "west bromwich",
+    "west bromwich albion": "west bromwich",
+    "spurs": "tottenham",
+    "tottenham hotspur": "tottenham",
+    "man utd": "manchester united",
+    "man city": "manchester city",
+    "nottm forest": "nottingham forest",
+    "sheff utd": "sheffield united",
+    "sheff wed": "sheffield wednesday",
+    "st etienne": "saint etienne",
+    "internazionale": "inter",
+    "inter milan": "inter",
+    "chivas": "guadalajara chivas",
+    "guadalajara": "guadalajara chivas",
+    "chivas guadalajara": "guadalajara chivas",
+    "real sociedad ii": "real sociedad b",
+    "deportivo la coruna": "deportivo coruna",
+    "racing santander": "santander",
+    "brighton hove albion": "brighton",
+    "brighton and hove albion": "brighton",
+    "coventry city": "coventry",
+    "ipswich town": "ipswich",
+    "leeds united": "leeds",
+    "hull city": "hull",
+    "norwich city": "norwich",
+    "cardiff city": "cardiff",
+    "lincoln city": "lincoln",
+    "stoke city": "stoke",
+    "birmingham city": "birmingham",
+    "charlton athletic": "charlton",
+    "swansea city": "swansea",
+    "bristol city": "bristol",
+    "leicester city": "leicester",
+    "newcastle united": "newcastle",
+    "west ham united": "west ham",
+    "athletic bilbao": "athletic club",
+    "celta de vigo": "celta vigo",
+    "rb leipzig": "leipzig",
+    "bayer leverkusen": "leverkusen",
+    "bayern munchen": "bayern munich",
+    "paris saint germain": "psg",
+    "paris sg": "psg",
+    "sporting cp": "sporting lisbon",
+    "sporting clube de portugal": "sporting lisbon",
+}
+
+# Tier 0: Ana dünya ligleri ve kıta kupaları (her zaman kuyruğun en başında!)
+TIER0_LIG_ANAHTAR = (
+    "uefa sampiyonlar", "uefa avrupa", "uefa konferans", "champions league", "europa league", "conference league",
+    "ingiltere premier", "ispanya la liga", "almanya bundesliga", "italya serie a", "fransa ligue 1",
+    "turkiye super lig", "ingiltere championship", "almanya 2. bundesliga", "ispanya la liga 2",
+    "italya serie b", "fransa ligue 2", "hollanda eredivisie", "portekiz premier", "belcika pro",
+    "iskocya premier", "isvicre super", "avusturya bundesliga", "danimarka super", "norvec eliteserien",
+    "isvec allsvenskan", "polonya ekstraklasa", "yunanistan super", "rusya premier",
+    "brezilya serie a", "arjantin primera", "abd mls", "meksika primera", "japonya j.lig",
+    "suudi arabistan pro", "avustralya a-lig", "turkiye 1. lig", "ingiltere 1. lig", "ingiltere 2. lig",
+    "copa libertadores", "copa sudamericana", "dunya kupasi", "avrupa sampiyonasi",
+    "fa cup", "ingiltere federasyon kupasi", "ingiltere lig kupasi", "italya kupasi",
+    "ispanya kral kupasi", "almanya dfb", "fransa kupasi", "turkiye kupasi",
+)
+
+AMATOR_LIG_ANAHTAR = (
+    "amator", "juvenil", "u17", "u18", "u19", "u20", "u21", "u23", "rezerv", "yedek",
+    "bolgesel", "tercera", "segunda rfef", "primera rfef", "isthmian", "konferans",
+)
 
 
 def id_norm(x):
@@ -81,14 +173,77 @@ def temiz_ad(s):
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
     s = KADIN_RE.sub(" ", s)
     s = GENC_RE.sub(" ", s)
-    for ek in (" fc", " cf", " sc", " afc", " sk", " fk", " bk", " ac", " as", " sv", " vfb", " rsc", " 04", " 1899", " 1909", " ik", " if", " ca", " cd", " cs"):
-        s = s.replace(ek, "")
-    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    s2 = re.sub(r"\s+", " ", KULUP_EK_RE.sub(" ", s)).strip()
+    if s2:
+        s = s2
+    return TAKIM_ALIAS.get(s, s)
+
+
+def takim_benzerlik(a, b):
+    """
+    v13.9 Akıllı Takım Eşleştirici:
+    SequenceMatcher + kelime kapsama (Kashiwa <-> Kashiwa Reysol, PSV <-> PSV Eindhoven)
+    + alias desteği. Genel kelimelerde (United/City/Real/Sporting) sahte eşleşmeyi önler.
+    """
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    seq = SequenceMatcher(None, a, b).ratio()
+    ta = [t for t in a.split() if len(t) >= 2]
+    tb = [t for t in b.split() if len(t) >= 2]
+    if not ta or not tb:
+        return seq
+    sa, sb = set(ta), set(tb)
+    short_s, long_s = (sa, sb) if len(sa) <= len(sb) else (sb, sa)
+    short_str, long_str = (a, b) if len(a) <= len(b) else (b, a)
+
+    if short_s.issubset(long_s) and len("".join(short_s)) >= 3:
+        if not short_s.issubset(GENEL_KELIMELER):
+            return max(seq, 0.90)
+
+    if len(short_str) >= 4 and short_str not in GENEL_KELIMELER:
+        if re.search(rf"\b{re.escape(short_str)}\b", long_str):
+            return max(seq, 0.88)
+
+    inter = len(sa & sb)
+    if inter > 0:
+        tok_cov = inter / min(len(sa), len(sb))
+        jacc    = inter / len(sa | sb)
+        tok_sc  = 0.55 * tok_cov + 0.45 * jacc
+        # Tek ortak kelime genel bir kelimeyse (örn. "real" veya "united") puanı şişirme
+        if inter == 1 and (sa & sb).issubset(GENEL_KELIMELER):
+            return seq
+        return max(seq, tok_sc)
+    return seq
 
 
 def kategori_etiketleri(ev_ad, dep_ad, lig_ad=""):
-    txt = f"{ev_ad} {dep_ad} {lig_ad}"
+    txt = norm_tr(f"{ev_ad} {dep_ad} {lig_ad}")
     return bool(KADIN_RE.search(txt)), bool(GENC_RE.search(txt))
+
+
+def lig_oncelik_tier(lig_ad, pazar_say, has_oy=False):
+    """
+    0 = Ana Dünya Ligleri & UEFA/FIFA Kupaları (en yüksek öncelik)
+    1 = Yüksek pazar derinlikli (45+ pazar veya Oyuncu pazarı açık)
+    2 = Orta seviye ligler (20..44 pazar)
+    3 = Alt / Amatör / Gençlik ligleri (<20 pazar)
+    """
+    ln = norm_tr(lig_ad)
+    amator_mu = any(k in ln for k in AMATOR_LIG_ANAHTAR)
+    if not amator_mu:
+        if any(k in ln for k in TIER0_LIG_ANAHTAR):
+            # "Japonya J.Lig 2" gibi 2. ligleri Tier 1'e koy, J.Lig Tier 0 kalsın
+            if "j.lig 2" in ln or "j.lig 3" in ln or "serie c" in ln:
+                return 1
+            return 0
+    if has_oy or pazar_say >= 45:
+        return 1
+    if (not amator_mu) and pazar_say >= 20:
+        return 2
+    return 3
 
 
 def power_vig_free_map(opt_map, target_sum=1.0):
@@ -145,7 +300,7 @@ def get_json(url, params=None, sessiz=False):
 
 
 def fotmob_next_data(url):
-    for deneme in range(2):
+    for deneme in range(3):
         try:
             r = creq.get(url, headers=HDR_FM, impersonate="chrome", timeout=16)
             if r.status_code == 200:
@@ -154,9 +309,11 @@ def fotmob_next_data(url):
                     return json.loads(m.group(1))
                 return None
             if r.status_code in (429, 502, 503):
-                time.sleep(1.5 * (deneme + 1))
+                time.sleep(1.8 * (deneme + 1))
+            else:
+                return None
         except Exception:
-            time.sleep(0.5)
+            time.sleep(0.6)
     return None
 
 
@@ -236,7 +393,11 @@ def kambi_eslestir(hn, an, lig_ad, ts_m):
             continue
         if it["kadin"] != fk or it["genc"] != fg:
             continue
-        sk = 0.5 * (SequenceMatcher(None, e1, it["hn_t"]).ratio() + SequenceMatcher(None, d1, it["an_t"]).ratio())
+        sh = takim_benzerlik(e1, it["hn_t"])
+        sa = takim_benzerlik(d1, it["an_t"])
+        if min(sh, sa) < 0.55:
+            continue
+        sk = 0.5 * (sh + sa)
         if sk > en_sk:
             en_sk, en_iyi = sk, it
     return en_iyi if en_sk >= 0.70 else None
@@ -292,8 +453,8 @@ def kambi_pazar_cek(kmb_meta):
             _ek("Çok Korner 1", "1"); _ek("Çok Korner 2", "2")
         elif lb_l.startswith("total corners by ") and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5"):
             t_nm = temiz_ad(lbl[len("Total Corners by "):])
-            sh_r = SequenceMatcher(None, t_nm, hn_t).ratio()
-            sa_r = SequenceMatcher(None, t_nm, an_t).ratio()
+            sh_r = takim_benzerlik(t_nm, hn_t)
+            sa_r = takim_benzerlik(t_nm, an_t)
             if max(sh_r, sa_r) >= 0.62:
                 tf = "Ev" if sh_r >= sa_r else "Dep"
                 _ek(f"{tf} Korner {line_s} Üst", "Over"); _ek(f"{tf} Korner {line_s} Alt", "Under")
@@ -402,7 +563,7 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
                 mm = ESIK_RE.match(oname)
                 if not mm: continue
                 t_ad, esik = temiz_ad(mm.group(1)), int(mm.group(2))
-                sh, sa = SequenceMatcher(None, t_ad, hn_t).ratio(), SequenceMatcher(None, t_ad, an_t).ratio()
+                sh, sa = takim_benzerlik(t_ad, hn_t), takim_benzerlik(t_ad, an_t)
                 if max(sh, sa) >= 0.65:
                     tf_k = "Ev" if sh >= sa else "Dep"
                     if (tip, tf_k, esik) not in tk_gorulen:
@@ -532,7 +693,7 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
             "ay_key": ay_key, "iddaa_id": iid, "mac_dt_utc": dt_str, "lig": lig_ad,
             "hn": hn, "an": an, "mbs": mbc, "kalan_dk": kalan_dk, "kalan_sn": kalan_sn,
             "yakalama_utc": now_iso, "sonuc": "BEKLIYOR", "gerceklesen": "",
-            "kmb_oran": float("nan"), "kmb_piy": float("nan"),
+            "kmb_oran": float("nan"), "kmb_piy": float("nan"), "detay_deneme": 0,
         }
         rows = []
         for sec, v in mac_pz.items():
@@ -560,7 +721,7 @@ def mac_batch_cek(batch, market_cfg, lig_map, sniper_turu=False):
 
 
 # ==============================================================================
-# 2. FOTMOB OTOMATİK SKOR / KORNER / KART / ŞUT / OYUNCU SONUÇLANDIRICI
+# 2. FOTMOB OTOMATİK SKOR / KORNER / KART / ŞUT / OYUNCU SONUÇLANDIRICI (v13.9)
 # ==============================================================================
 def _sayi_al(v):
     if v is None: return None
@@ -570,8 +731,32 @@ def _sayi_al(v):
         return None
 
 
+def _skor_ayikla(m, st):
+    """FotMob günlük maç listesinden (ek istek atmadan) final skoru çıkarır."""
+    eg = _sayi_al((m.get("home") or {}).get("score"))
+    dg = _sayi_al((m.get("away") or {}).get("score"))
+    if eg is not None and dg is not None:
+        return eg, dg
+    for sk_k in ("scoreStr", "score"):
+        sv = str(st.get(sk_k) or "").strip()
+        mm = re.match(r"^(\d+)\s*[-–—:]\s*(\d+)$", sv)
+        if mm:
+            return float(mm.group(1)), float(mm.group(2))
+    return None, None
+
+
+def _utc_ts_coz(val):
+    if val is None or val == "":
+        return None
+    if isinstance(val, (int, float)):
+        v = float(val)
+        return v / 1000.0 if v > 1e11 else v
+    dt = pd.to_datetime(str(val), utc=True, errors="coerce")
+    return float(dt.timestamp()) if pd.notna(dt) else None
+
+
 def _fotmob_gun_maclari_cek(tarih_ymd):
-    """Belirli gün (YYYYMMDD) için FotMob bitmiş maçlarını toplar."""
+    """Belirli gün (YYYYMMDD) için FotMob bitmiş maçlarını (final skorlarıyla) toplar."""
     maclar = []
     for url in (f"https://www.fotmob.com/?date={tarih_ymd}", f"https://www.fotmob.com/en?date={tarih_ymd}"):
         data = fotmob_next_data(url)
@@ -586,15 +771,25 @@ def _fotmob_gun_maclari_cek(tarih_ymd):
         if isinstance(lig_lst, list) and lig_lst:
             for lg in lig_lst:
                 if not isinstance(lg, dict): continue
+                lg_ad = str(lg.get("name") or "")
                 for m in (lg.get("matches") or []):
                     st = m.get("status") or {}
                     if not st.get("finished"): continue
+                    if st.get("cancelled") or st.get("awarded"): continue
                     mid = id_norm(m.get("id") or "")
                     h_ad = str((m.get("home") or {}).get("name") or "")
                     a_ad = str((m.get("away") or {}).get("name") or "")
-                    dt_s = str(st.get("utcTime") or (m.get("timeTS") or ""))
+                    dt_s = st.get("utcTime") or m.get("timeTS") or ""
+                    eg, dg = _skor_ayikla(m, st)
                     if mid and h_ad and a_ad:
-                        maclar.append({"mid": mid, "hn_t": temiz_ad(h_ad), "an_t": temiz_ad(a_ad), "hn": h_ad, "an": a_ad, "utc": dt_s})
+                        fmk, fmg = kategori_etiketleri(h_ad, a_ad, lg_ad)
+                        maclar.append({
+                            "mid": mid, "hn_t": temiz_ad(h_ad), "an_t": temiz_ad(a_ad),
+                            "hn": h_ad, "an": a_ad, "lig_fm": lg_ad,
+                            "kadin": fmk, "genc": fmg,
+                            "ts": _utc_ts_coz(dt_s),
+                            "ev_gol": eg, "dep_gol": dg,
+                        })
             if maclar:
                 return maclar
 
@@ -602,18 +797,27 @@ def _fotmob_gun_maclari_cek(tarih_ymd):
         d = fotmob_next_data(f"https://www.fotmob.com/leagues/{lid}/fixtures/league")
         if not d: return []
         pp = (d.get("props") or {}).get("pageProps") or {}
+        lg_ad = str(((pp.get("details") or {}).get("name")) or "")
         ms = (pp.get("fixtures") or {}).get("allMatches") or ((pp.get("fallback") or {}).get("fixtures") or {}).get("allMatches") or []
         out_l = []
         for m in ms:
             st = m.get("status") or {}
-            if not st.get("finished"): continue
+            if not st.get("finished") or st.get("cancelled"): continue
             ut = str(st.get("utcTime") or "")
             if ut[:10].replace("-", "") != tarih_ymd: continue
             mid = id_norm(m.get("id") or "")
             h_ad = str((m.get("home") or {}).get("name") or "")
             a_ad = str((m.get("away") or {}).get("name") or "")
+            eg, dg = _skor_ayikla(m, st)
             if mid and h_ad and a_ad:
-                out_l.append({"mid": mid, "hn_t": temiz_ad(h_ad), "an_t": temiz_ad(a_ad), "hn": h_ad, "an": a_ad, "utc": ut})
+                fmk, fmg = kategori_etiketleri(h_ad, a_ad, lg_ad)
+                out_l.append({
+                    "mid": mid, "hn_t": temiz_ad(h_ad), "an_t": temiz_ad(a_ad),
+                    "hn": h_ad, "an": a_ad, "lig_fm": lg_ad,
+                    "kadin": fmk, "genc": fmg,
+                    "ts": _utc_ts_coz(ut),
+                    "ev_gol": eg, "dep_gol": dg,
+                })
         return out_l
 
     with ThreadPoolExecutor(max_workers=10) as ex:
@@ -945,94 +1149,204 @@ def secim_sonuclandir(tur, secim, rec):
     return None, ""
 
 
-def arsiv_sonuclandir(ay_dosyalari):
-    """Bitiş saati 2.5+ saat geçmiş ama henüz çözülmemiş maçları FotMob'dan kapatır."""
+def _fotmob_eslestir_mac(r_hn, r_an, r_lig, r_dt, gun_cache):
+    """
+    Bekleyen bir maçı FotMob günlük listesinde (UTC gün sınırı dahil ±1 gün) arar.
+    Eşleşen FotMob kaydını (mid, ev_gol, dep_gol dahil) döndürür.
+    """
+    ymd = r_dt.strftime("%Y%m%d")
+    gunler = [ymd]
+    if r_dt.hour <= 4:
+        gunler.append((r_dt - timedelta(days=1)).strftime("%Y%m%d"))
+    elif r_dt.hour >= 20:
+        gunler.append((r_dt + timedelta(days=1)).strftime("%Y%m%d"))
+
+    fk, fg = kategori_etiketleri(r_hn, r_an, r_lig)
+    h1, a1 = temiz_ad(r_hn), temiz_ad(r_an)
+    r_ts   = r_dt.timestamp()
+    en_sk, en_fm = 0.0, None
+
+    for g in gunler:
+        if g not in gun_cache:
+            gun_cache[g] = _fotmob_gun_maclari_cek(g)
+        for fm in gun_cache[g]:
+            if fm["kadin"] != fk or fm["genc"] != fg:
+                continue
+            if fm.get("ts") is not None and abs(fm["ts"] - r_ts) > 21600:
+                continue
+            sh = takim_benzerlik(h1, fm["hn_t"])
+            sa = takim_benzerlik(a1, fm["an_t"])
+            if min(sh, sa) < 0.55:
+                continue
+            sk = 0.5 * (sh + sa)
+            if fm.get("ts") is not None and abs(fm["ts"] - r_ts) <= 3600:
+                sk += 0.03
+            if sk > en_sk:
+                en_sk, en_fm = sk, fm
+    return en_fm if en_sk >= 0.72 else None
+
+
+def arsiv_sonuclandir(ay_dosyalari, t0=None):
+    """
+    v13.9 İki Aşamalı + Lig Öncelikli + Süre Bütçeli Sonuçlandırıcı:
+      Aşama 1 (0 ek istek): FotMob günlük listesinden TÜM eşleşen maçların MS/ÇS/Gol/KG/Kombo pazarlarını anında kapatır.
+      Aşama 2 (Lig Öncelikli Detay): Korner/Kart/İY/2Y/Şut/Faul/Oyuncu kalan maçları
+              Tier 0 (Ana Ligler/UEFA) -> Tier 1 (45+ pazar/Oyuncu) -> Tier 2 (Orta) -> Tier 3 (Amatör)
+              sırasıyla, süre bütçesi bitene kadar tümünü çözer (kuyruk tıkanması sıfır!).
+    """
+    t0_ref  = t0 if t0 is not None else time.time()
     now_utc = datetime.now(timezone.utc)
     degisen_aylar = set()
     gun_cache = {}
-    toplam_cozulen_mac = 0
-    toplam_cozulen_satir = 0
+    toplam_skor_satir  = 0
+    toplam_detay_mac   = 0
+    toplam_detay_satir = 0
+    toplam_eslesen_mac = 0
+    butce_doldu = False
 
-    for ay_key, pq_path in sorted(ay_dosyalari.items()):
+    # En yeni aydan eskiye doğru tara (güncel ay her zaman öncelikli)
+    for ay_key, pq_path in sorted(ay_dosyalari.items(), reverse=True):
         df = pd.read_parquet(pq_path)
         for col, df_v in [
             ("sonuc", "BEKLIYOR"), ("gerceklesen", ""), ("kalan_sn", -1),
             ("lig", "Bilinmiyor"), ("kmb_oran", float("nan")), ("kmb_piy", float("nan")),
+            ("detay_deneme", 0),
         ]:
             if col not in df.columns:
                 df[col] = df_v
 
-        df["dt_tmp"] = pd.to_datetime(df["mac_dt_utc"], utc=True, errors="coerce")
-        bek = df[
+        df["iddaa_id"]     = df["iddaa_id"].map(id_norm)
+        df["detay_deneme"] = pd.to_numeric(df["detay_deneme"], errors="coerce").fillna(0).astype(int)
+        df["dt_tmp"]       = pd.to_datetime(df["mac_dt_utc"], utc=True, errors="coerce")
+
+        bek_mask = (
             (~df["sonuc"].isin(["WIN", "LOSE", "VOID"]))
             & df["dt_tmp"].notna()
             & (df["dt_tmp"] <= now_utc - timedelta(hours=2, minutes=30))
-            & (df["dt_tmp"] >= now_utc - timedelta(hours=72))
+            & (df["dt_tmp"] >= now_utc - timedelta(days=SONUC_PENCERE_GUN))
+        )
+        if not bek_mask.any():
+            continue
+
+        df_bek = df.loc[bek_mask]
+        # Maç başına toplam pazar, OY varlığı ve deneme bilgisi
+        tot_pazar_map = df.groupby("iddaa_id").size().to_dict()
+        has_oy_set    = set(df.loc[df["tur"] == "OY", "iddaa_id"].unique())
+        min_den_map   = df_bek.groupby("iddaa_id")["detay_deneme"].min().to_dict()
+
+        bek_maclar = df_bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "dt_tmp"]].copy()
+        bek_maclar["pazar_say"] = bek_maclar["iddaa_id"].map(tot_pazar_map).fillna(0).astype(int)
+        bek_maclar["has_oy"]    = bek_maclar["iddaa_id"].isin(has_oy_set)
+        bek_maclar["tier"]      = [
+            lig_oncelik_tier(lg, pz, oy)
+            for lg, pz, oy in zip(bek_maclar["lig"], bek_maclar["pazar_say"], bek_maclar["has_oy"])
         ]
-        if bek.empty:
-            continue
+        bek_maclar["deneme"] = bek_maclar["iddaa_id"].map(min_den_map).fillna(0).astype(int)
 
-        coz_say = df.groupby("iddaa_id")["sonuc"].apply(lambda s: int(s.isin(["WIN", "LOSE", "VOID"]).sum()))
-        bek_maclar = bek.drop_duplicates("iddaa_id")[["iddaa_id", "hn", "an", "lig", "mac_dt_utc", "dt_tmp"]].copy()
-        bek_maclar["kismi_mi"] = bek_maclar["iddaa_id"].map(coz_say).fillna(0).gt(0).astype(int)
-        bek_maclar = bek_maclar.sort_values(["kismi_mi", "dt_tmp"], ascending=[True, False]).head(MAX_SONUC_MAC)
-        eslesen_fmid = {}
-
+        # ÖNCE tüm bekleyen maçları RAM'de FotMob günlük listesiyle eşleştir (0 ek istek!)
+        eslesen_fm = {}
         for r in bek_maclar.itertuples(index=False):
-            ymd = r.dt_tmp.strftime("%Y%m%d")
-            if ymd not in gun_cache:
-                gun_cache[ymd] = _fotmob_gun_maclari_cek(ymd)
-            fk, fg = kategori_etiketleri(r.hn, r.an, r.lig)
-            h1, a1 = temiz_ad(r.hn), temiz_ad(r.an)
-            en_sk, en_mid = 0.0, None
-            for fm in gun_cache[ymd]:
-                fmk, fmg = kategori_etiketleri(fm["hn"], fm["an"])
-                if fmk != fk or fmg != fg: continue
-                sk = 0.5 * (SequenceMatcher(None, h1, fm["hn_t"]).ratio() + SequenceMatcher(None, a1, fm["an_t"]).ratio())
-                if sk > en_sk:
-                    en_sk, en_mid = sk, fm["mid"]
-            if en_sk >= 0.72 and en_mid:
-                eslesen_fmid[id_norm(r.iddaa_id)] = en_mid
+            fm = _fotmob_eslestir_mac(r.hn, r.an, r.lig, r.dt_tmp, gun_cache)
+            if fm:
+                eslesen_fm[r.iddaa_id] = fm
 
-        if not eslesen_fmid:
+        if not eslesen_fm:
             continue
 
-        detay_map = {}
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            fmap = {ex.submit(_fotmob_mac_detay_cek, mid): iid for iid, mid in eslesen_fmid.items()}
-            for fut in as_completed(fmap):
-                rec = fut.result()
-                if rec:
-                    detay_map[fmap[fut]] = rec
+        toplam_eslesen_mac += len(eslesen_fm)
+        ay_degisti = False
 
-        if not detay_map:
-            continue
+        # --- AŞAMA 1: BEDAVA ANLIK SKOR KAPATMA (MS / ÇS / Gol / Ev-Dep Gol / KG / Kombo) ---
+        skor_map = {
+            iid: {"ev_gol": fm["ev_gol"], "dep_gol": fm["dep_gol"]}
+            for iid, fm in eslesen_fm.items()
+            if fm.get("ev_gol") is not None and fm.get("dep_gol") is not None
+        }
+        if skor_map:
+            cand_idx = df.index[bek_mask & df["iddaa_id"].isin(skor_map.keys()) & (df["tur"] == "MAC")]
+            for idx in cand_idx:
+                iid = df.at[idx, "iddaa_id"]
+                snc, g_txt = secim_sonuclandir("MAC", df.at[idx, "secim"], skor_map[iid])
+                if snc in ("WIN", "LOSE", "VOID"):
+                    df.at[idx, "sonuc"] = snc
+                    df.at[idx, "gerceklesen"] = g_txt
+                    toplam_skor_satir += 1
+                    ay_degisti = True
 
-        ay_coz = 0
-        for idx, row in df.iterrows():
-            if str(row["sonuc"]) in ("WIN", "LOSE", "VOID"):
-                continue
-            iid = id_norm(row["iddaa_id"])
-            if iid not in detay_map:
-                continue
-            snc, g_txt = secim_sonuclandir(row["tur"], row["secim"], detay_map[iid])
-            if snc in ("WIN", "LOSE", "VOID"):
-                df.at[idx, "sonuc"] = snc
-                df.at[idx, "gerceklesen"] = g_txt
-                ay_coz += 1
+        # --- AŞAMA 2: LİG ÖNCELİKLİ DETAY ÇEKİMİ (Korner / Kart / İY / 2Y / Şut / Faul / Oyuncu) ---
+        # Aşama 1 sonrası hâlâ açık pazarı kalan ve FotMob'da eşleşmiş maçları sırala
+        kalan_bek_mask = (
+            (~df["sonuc"].isin(["WIN", "LOSE", "VOID"]))
+            & df["iddaa_id"].isin(eslesen_fm.keys())
+            & (df["detay_deneme"] < 2)
+        )
+        kalan_iids = set(df.loc[kalan_bek_mask, "iddaa_id"].unique())
+        kuyruk = bek_maclar[bek_maclar["iddaa_id"].isin(kalan_iids)].copy()
+        kuyruk["dt_ts"] = kuyruk["dt_tmp"].astype("int64") // 10**9
+        # Kesin öncelik sırası: 1) Lig Tier (0->3)  2) Yeni deneme (0->1)  3) Pazar sayısı (çok->az)  4) Tarih (yeni->eski)
+        kuyruk = kuyruk.sort_values(
+            ["tier", "deneme", "pazar_say", "dt_ts"],
+            ascending=[True, True, False, False],
+        )
+        if MAX_SONUC_MAC > 0:
+            kuyruk = kuyruk.head(MAX_SONUC_MAC)
 
-        if ay_coz > 0:
-            df = df.drop(columns=["dt_tmp"]).sort_values(["mac_dt_utc", "lig", "hn", "an", "oran", "secim"], ascending=[False, True, True, True, True, True]).reset_index(drop=True)
-            atomik_parquet(df, pq_path)
-            excel_yaz(df, os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx"))
+        detay_liste = [(r.iddaa_id, eslesen_fm[r.iddaa_id]["mid"]) for r in kuyruk.itertuples(index=False)]
+
+        # 25'li nazik paketler halinde paralel çek; her pakette süre tavanını kontrol et
+        paket_boy = 25
+        for p_bas in range(0, len(detay_liste), paket_boy):
+            if (time.time() - t0_ref) > (MAX_CALISMA_SN - 75.0):
+                butce_doldu = True
+                print(f"⏱️ Sonuçlandırma süre bütçesi tavanına yaklaştı ({time.time()-t0_ref:.0f} sn) — kalan maçlar sonraki turda devam edecek.")
+                break
+
+            paket = detay_liste[p_bas:p_bas + paket_boy]
+            detay_map = {}
+            with ThreadPoolExecutor(max_workers=8) as ex:
+                fmap = {ex.submit(_fotmob_mac_detay_cek, mid): iid for iid, mid in paket}
+                for fut in as_completed(fmap):
+                    rec = fut.result()
+                    if rec:
+                        detay_map[fmap[fut]] = rec
+
+            if detay_map:
+                toplam_detay_mac += len(detay_map)
+                c_idx = df.index[(~df["sonuc"].isin(["WIN", "LOSE", "VOID"])) & df["iddaa_id"].isin(detay_map.keys())]
+                for idx in c_idx:
+                    iid = df.at[idx, "iddaa_id"]
+                    snc, g_txt = secim_sonuclandir(df.at[idx, "tur"], df.at[idx, "secim"], detay_map[iid])
+                    if snc in ("WIN", "LOSE", "VOID"):
+                        df.at[idx, "sonuc"] = snc
+                        df.at[idx, "gerceklesen"] = g_txt
+                        toplam_detay_satir += 1
+                        ay_degisti = True
+                    else:
+                        # Detay geldi ama bu pazarın verisi FotMob'da yok -> deneme sayacını artır
+                        df.at[idx, "detay_deneme"] = int(df.at[idx, "detay_deneme"]) + 1
+                        ay_degisti = True
+
+        if ay_degisti:
+            df_save = df.drop(columns=["dt_tmp"]).sort_values(
+                ["mac_dt_utc", "lig", "hn", "an", "oran", "secim"],
+                ascending=[False, True, True, True, True, True],
+            ).reset_index(drop=True)
+            atomik_parquet(df_save, pq_path)
+            excel_yaz(df_save, os.path.join(DATA_DIR, f"kapanis_{ay_key}.xlsx"))
             degisen_aylar.add(ay_key)
-            toplam_cozulen_mac += len(detay_map)
-            toplam_cozulen_satir += ay_coz
 
-    if toplam_cozulen_satir > 0:
-        print(f"🏁 Sonuçlandırma tamamlandı -> {toplam_cozulen_mac} maç | {toplam_cozulen_satir:,} pazar kapatıldı")
+        if butce_doldu:
+            break
+
+    top_satir = toplam_skor_satir + toplam_detay_satir
+    if top_satir > 0:
+        print(
+            f"🏁 Sonuçlandırma tamamlandı -> Eşleşen: {toplam_eslesen_mac} maç | "
+            f"Hızlı Skor: {toplam_skor_satir:,} pazar | Detay ({toplam_detay_mac} maç): {toplam_detay_satir:,} pazar | "
+            f"Toplam: {top_satir:,} pazar kapatıldı"
+        )
     else:
-        print("ℹ️ Sonuçlandırılacak yeni bitmiş maç eşleşmedi.")
+        print(f"ℹ️ Sonuçlandırılacak yeni bitmiş maç eşleşmedi (FotMob eşleşme: {toplam_eslesen_mac}).")
     return degisen_aylar
 
 
@@ -1216,6 +1530,7 @@ def main():
                 for col, dv in [
                     ("lig", "Bilinmiyor"), ("kalan_sn", -1), ("sonuc", "BEKLIYOR"),
                     ("gerceklesen", ""), ("kmb_oran", float("nan")), ("kmb_piy", float("nan")),
+                    ("detay_deneme", 0),
                 ]:
                     if col not in df_old.columns:
                         df_old[col] = dv
@@ -1236,8 +1551,9 @@ def main():
                     if prev_sn < 0:
                         prev_sn = int(round(float(prev.get("kalan_dk", 9999.0)) * 60))
                     if int(row["kalan_sn"]) <= prev_sn:
-                        row["sonuc"]       = prev.get("sonuc", "BEKLIYOR")
-                        row["gerceklesen"] = prev.get("gerceklesen", "")
+                        row["sonuc"]        = prev.get("sonuc", "BEKLIYOR")
+                        row["gerceklesen"]  = prev.get("gerceklesen", "")
+                        row["detay_deneme"] = prev.get("detay_deneme", 0)
                         if pd.isna(row.get("kmb_oran")) and pd.notna(prev.get("kmb_oran")):
                             row["kmb_oran"] = prev.get("kmb_oran")
                             row["kmb_piy"]  = prev.get("kmb_piy")
@@ -1257,7 +1573,7 @@ def main():
 
         print(f"✅ Kapanış arşivi güncellendi ({time.time()-t0:.1f} sn) | {len(hedef)} maç | +{top_ek:,} yeni | {top_gunc:,} güncellendi")
 
-    if SONUC_COZ_AKTIF and (time.time() - t0) < (MAX_CALISMA_SN + 120.0):
+    if SONUC_COZ_AKTIF and (time.time() - t0) < (MAX_CALISMA_SN - 45.0):
         try:
             ay_dosyalari = {}
             for fn in os.listdir(DATA_DIR):
@@ -1265,7 +1581,7 @@ def main():
                 if m_ay:
                     ay_dosyalari[m_ay.group(1)] = os.path.join(DATA_DIR, fn)
             if ay_dosyalari:
-                arsiv_sonuclandir(ay_dosyalari)
+                arsiv_sonuclandir(ay_dosyalari, t0=t0)
         except Exception as exc:
             print(f"⚠️ Sonuçlandırma adımında hata (kapanış oranları korundu): {exc}")
 
