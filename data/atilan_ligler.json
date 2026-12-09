@@ -255,6 +255,11 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "tayvan premier ligi": {
+      "ad": "Tayvan Premier Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "tunus 2. lig grup b": {
       "ad": "Tunus 2. Lig Grup B",
       "denenen_mac": 6,
@@ -283,5 +288,5 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-09 09:37:44 UTC"
+  "son_guncelleme": "2026-12-09 16:01:01 UTC"
 }
