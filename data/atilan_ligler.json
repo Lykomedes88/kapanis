@@ -1,0 +1,332 @@
+{
+  "kor_ligler": {
+    "almanya amator bolgesel lig kuzey": {
+      "ad": "Almanya Amatör Bölgesel Lig Kuzey",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "arnavutluk super ligi": {
+      "ad": "Arnavutluk Süper Ligi",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "azerbaycan premier lig": {
+      "ad": "Azerbaycan Premier Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "belcika kupasi": {
+      "ad": "Belçika Kupası",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "bolivya profesyonel ligi": {
+      "ad": "Bolivya Profesyonel Ligi",
+      "denenen_mac": 13,
+      "tier": 3
+    },
+    "bosna hersek premier ligi": {
+      "ad": "Bosna Hersek Premier Ligi",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "botswana premier ligi": {
+      "ad": "Botswana Premier Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "cezayir 2.lig, merkez-dogu": {
+      "ad": "Cezayir 2.Lig, Merkez-Doğu",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "dunya kup.ele.kd.,uefa playoff": {
+      "ad": "Dünya Kup.Ele.Kd.,UEFA Playoff",
+      "denenen_mac": 14,
+      "tier": 3
+    },
+    "endonezya 1. lig": {
+      "ad": "Endonezya 1. Lig",
+      "denenen_mac": 10,
+      "tier": 3
+    },
+    "fas botola 2": {
+      "ad": "Fas Botola 2",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "fransa u19 ulusal sampiyonasi": {
+      "ad": "Fransa U19 Ulusal Şampiyonası",
+      "denenen_mac": 12,
+      "tier": 3
+    },
+    "galler championship": {
+      "ad": "Galler Championship",
+      "denenen_mac": 17,
+      "tier": 3
+    },
+    "gana premier lig": {
+      "ad": "Gana Premier Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "guney afrika championship": {
+      "ad": "Güney Afrika Championship",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "gurcistan erovnuli ligi": {
+      "ad": "Gürcistan Erovnuli Ligi",
+      "denenen_mac": 9,
+      "tier": 3
+    },
+    "hollanda kupasi": {
+      "ad": "Hollanda Kupası",
+      "denenen_mac": 9,
+      "tier": 3
+    },
+    "hollanda tweede divisie": {
+      "ad": "Hollanda Tweede Divisie",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "ingiltere amator ingiltere guney ligi, guney": {
+      "ad": "İngiltere Amatör İngiltere Güney Ligi, Güney",
+      "denenen_mac": 12,
+      "tier": 3
+    },
+    "ingiltere amator ingiltere guney ligi, merkez": {
+      "ad": "İngiltere Amatör İngiltere Güney Ligi, Merkez",
+      "denenen_mac": 16,
+      "tier": 3
+    },
+    "ingiltere amator ingiltere kuzey ligi": {
+      "ad": "İngiltere Amatör İngiltere Kuzey Ligi",
+      "denenen_mac": 12,
+      "tier": 3
+    },
+    "ingiltere amator isthmian ligi": {
+      "ad": "İngiltere Amatör Isthmian Ligi",
+      "denenen_mac": 16,
+      "tier": 3
+    },
+    "ingiltere amator konferans ligi guney": {
+      "ad": "İngiltere Amatör Konferans Ligi Güney",
+      "denenen_mac": 18,
+      "tier": 3
+    },
+    "ingiltere amator konferans ligi kuzey": {
+      "ad": "İngiltere Amatör Konferans Ligi Kuzey",
+      "denenen_mac": 25,
+      "tier": 3
+    },
+    "ingiltere amator profesyonel gelisim ligi": {
+      "ad": "İngiltere Amatör Profesyonel Gelişim Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "ingiltere amator u21 premier league cup, group": {
+      "ad": "İngiltere Amatör U21 Premier League Cup, Group",
+      "denenen_mac": 9,
+      "tier": 3
+    },
+    "irak u20 sampiyonasi grup c": {
+      "ad": "Irak U20 Şampiyonası Grup C",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 1": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 1",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 10": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 10",
+      "denenen_mac": 18,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 11": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 11",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 12": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 12",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 13": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 13",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 16": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 16",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 18": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 18",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 2": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 2",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 4": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 4",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 6": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 6",
+      "denenen_mac": 9,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 8": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 8",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 9": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 9",
+      "denenen_mac": 11,
+      "tier": 3
+    },
+    "ispanya amator tercera rfef, group 3": {
+      "ad": "İspanya Amatör Tercera Rfef, Group 3",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera rfef, group 5": {
+      "ad": "İspanya Amatör Tercera Rfef, Group 5",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "ispanya amator tercera rfef, group 7": {
+      "ad": "İspanya Amatör Tercera Rfef, Group 7",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "ispanya division de honor juvenil - gr": {
+      "ad": "İspanya Division de Honor Juvenil - Gr",
+      "denenen_mac": 37,
+      "tier": 3
+    },
+    "ispanya segunda rfef": {
+      "ad": "İspanya Segunda RFEF",
+      "denenen_mac": 46,
+      "tier": 3
+    },
+    "japonya futbol ligi": {
+      "ad": "Japonya Futbol Ligi",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "kenya premier lig": {
+      "ad": "Kenya Premier Lig",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "lubnan premier lig": {
+      "ad": "Lübnan Premier Lig",
+      "denenen_mac": 9,
+      "tier": 3
+    },
+    "myanmar ulusal lig": {
+      "ad": "Myanmar Ulusal Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "nijerya profesyonel futbol ligi": {
+      "ad": "Nijerya Profesyonel Futbol Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "ozbekistan pfl": {
+      "ad": "Özbekistan PFL",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "portekiz 3.lig": {
+      "ad": "Portekiz 3.Lig",
+      "denenen_mac": 10,
+      "tier": 3
+    },
+    "portekiz u23 liga next gen": {
+      "ad": "Portekiz U23 Liga Next Gen",
+      "denenen_mac": 10,
+      "tier": 3
+    },
+    "romanya 2.lig": {
+      "ad": "Romanya 2.Lig",
+      "denenen_mac": 11,
+      "tier": 3
+    },
+    "ruanda ulusal lig": {
+      "ad": "Ruanda Ulusal Lig",
+      "denenen_mac": 10,
+      "tier": 3
+    },
+    "rusya futbol ulusal ligi": {
+      "ad": "Rusya Futbol Ulusal Ligi",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "senegal premier lig": {
+      "ad": "Senegal Premier Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "suudi arabistan 1. lig": {
+      "ad": "Suudi Arabistan 1. Lig",
+      "denenen_mac": 12,
+      "tier": 3
+    },
+    "tayland 1.lig": {
+      "ad": "Tayland 1.Lig",
+      "denenen_mac": 7,
+      "tier": 3
+    },
+    "tayland 2.lig": {
+      "ad": "Tayland 2.Lig",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "tunus 2. lig grup b": {
+      "ad": "Tunus 2. Lig Grup B",
+      "denenen_mac": 6,
+      "tier": 3
+    },
+    "uefa genclik ligi": {
+      "ad": "UEFA Gençlik Ligi",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "uganda premier ligi": {
+      "ad": "Uganda Premier Ligi",
+      "denenen_mac": 11,
+      "tier": 3
+    },
+    "ukrayna premier lig": {
+      "ad": "Ukrayna Premier Lig",
+      "denenen_mac": 8,
+      "tier": 3
+    },
+    "uluslararasi hazirlik, kadinlar": {
+      "ad": "Uluslararası Hazırlık, Kadınlar",
+      "denenen_mac": 17,
+      "tier": 3
+    },
+    "vietnam v-ligi": {
+      "ad": "Vietnam V-Ligi",
+      "denenen_mac": 7,
+      "tier": 3
+    }
+  },
+  "sebep": "",
+  "seviye": 0,
+  "son_guncelleme": "2026-12-09 09:13:34 UTC"
+}
