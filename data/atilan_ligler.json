@@ -15,16 +15,6 @@
       "denenen_mac": 6,
       "tier": 3
     },
-    "belcika kupasi": {
-      "ad": "Belçika Kupası",
-      "denenen_mac": 7,
-      "tier": 3
-    },
-    "bolivya profesyonel ligi": {
-      "ad": "Bolivya Profesyonel Ligi",
-      "denenen_mac": 13,
-      "tier": 3
-    },
     "bosna hersek premier ligi": {
       "ad": "Bosna Hersek Premier Ligi",
       "denenen_mac": 7,
@@ -43,11 +33,6 @@
     "dunya kup.ele.kd.,uefa playoff": {
       "ad": "Dünya Kup.Ele.Kd.,UEFA Playoff",
       "denenen_mac": 14,
-      "tier": 3
-    },
-    "endonezya 1. lig": {
-      "ad": "Endonezya 1. Lig",
-      "denenen_mac": 10,
       "tier": 3
     },
     "fas botola 2": {
@@ -108,16 +93,6 @@
     "ingiltere amator isthmian ligi": {
       "ad": "İngiltere Amatör Isthmian Ligi",
       "denenen_mac": 16,
-      "tier": 3
-    },
-    "ingiltere amator konferans ligi guney": {
-      "ad": "İngiltere Amatör Konferans Ligi Güney",
-      "denenen_mac": 18,
-      "tier": 3
-    },
-    "ingiltere amator konferans ligi kuzey": {
-      "ad": "İngiltere Amatör Konferans Ligi Kuzey",
-      "denenen_mac": 25,
       "tier": 3
     },
     "ingiltere amator profesyonel gelisim ligi": {
@@ -215,11 +190,6 @@
       "denenen_mac": 37,
       "tier": 3
     },
-    "ispanya segunda rfef": {
-      "ad": "İspanya Segunda RFEF",
-      "denenen_mac": 46,
-      "tier": 3
-    },
     "japonya futbol ligi": {
       "ad": "Japonya Futbol Ligi",
       "denenen_mac": 8,
@@ -260,11 +230,6 @@
       "denenen_mac": 10,
       "tier": 3
     },
-    "romanya 2.lig": {
-      "ad": "Romanya 2.Lig",
-      "denenen_mac": 11,
-      "tier": 3
-    },
     "ruanda ulusal lig": {
       "ad": "Ruanda Ulusal Lig",
       "denenen_mac": 10,
@@ -280,11 +245,6 @@
       "denenen_mac": 6,
       "tier": 3
     },
-    "suudi arabistan 1. lig": {
-      "ad": "Suudi Arabistan 1. Lig",
-      "denenen_mac": 12,
-      "tier": 3
-    },
     "tayland 1.lig": {
       "ad": "Tayland 1.Lig",
       "denenen_mac": 7,
@@ -298,11 +258,6 @@
     "tunus 2. lig grup b": {
       "ad": "Tunus 2. Lig Grup B",
       "denenen_mac": 6,
-      "tier": 3
-    },
-    "uefa genclik ligi": {
-      "ad": "UEFA Gençlik Ligi",
-      "denenen_mac": 8,
       "tier": 3
     },
     "uganda premier ligi": {
@@ -328,5 +283,5 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-09 09:13:34 UTC"
+  "son_guncelleme": "2026-12-09 09:37:44 UTC"
 }
