@@ -2,7 +2,7 @@ name: Iddaa Kapanis Oranlari
 
 on:
   schedule:
-    # Her 15 dakikada bir otomatik Sniper kapanış + Kambi Sharp + FotMob sonuçlandırma
+    # Her 15 dakikada bir otomatik Sniper kapanış + Kambi Sharp + 3 Katmanlı Sonuçlandırma
     - cron: '2,17,32,47 * * * *'
   workflow_dispatch:
     inputs:
@@ -18,6 +18,14 @@ on:
         description: 'Kambi Sharp global kapanış oranı çekilsin mi? (1=Açık, 0=Kapalı)'
         required: false
         default: '1'
+      oyuncu_yeniden_coz:
+        description: 'Geçmiş Oyuncu_Oranlari (Kart Görür & 0dk VOID) tek seferlik yeniden çözülsün mü? (1=Evet, 0=Hayır)'
+        required: false
+        default: '0'
+      atilanlari_sifirla:
+        description: 'Adaptif kara listeye alınan kötü ligleri sıfırla (1=Sıfırla, 0=Koru)'
+        required: false
+        default: '0'
 
 permissions:
   contents: write
@@ -48,6 +56,8 @@ jobs:
           PENCERE_DK: ${{ github.event.inputs.pencere_dk || '20' }}
           SNIPER_AKTIF: ${{ github.event.inputs.sniper_aktif || '1' }}
           KAMBI_AKTIF: ${{ github.event.inputs.kambi_aktif || '1' }}
+          REGRADE_OY: ${{ github.event.inputs.oyuncu_yeniden_coz || '0' }}
+          ATILANLARI_SIFIRLA: ${{ github.event.inputs.atilanlari_sifirla || '0' }}
           MAX_CALISMA_SN: '1320'
         run: python kapanis_yakala.py
 
