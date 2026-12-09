@@ -13,13 +13,6 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 from curl_cffi import requests as creq
 
-# ==============================================================================
-# İDDİAYENER v14.0 — SNİPER KAPANIŞ ORANI (İDDAA + KAMBİ SHARP) & TAM SONUÇ BOTU
-# - 3 Katmanlı Sonuç Motoru: FotMob Günlük API + İddaa Sonuç API + 9x Hızlı Sezon Önbelleği
-# - Adaptif Kötü Lig Atıcı: Başta TÜM ligler açık; sıkıntı/kör lig çıktıkça kötü ligleri kademeli atar
-# - Oyuncu_Oranlari Bug Fix: Kart Görür (events+lineup), 0 dk yedekler kesin VOID, Toplam Kurtarış temizliği
-# - 2_914 Dinamik Pazar Tespiti (Faul vs Top Çalma) + REGRADE_OY geçmiş onarım desteği
-# ==============================================================================
 PENCERE_DK          = float(os.environ.get("PENCERE_DK", "20"))
 MIN_KALA_DK         = float(os.environ.get("MIN_KALA_DK", "0"))
 SNIPER_AKTIF        = os.environ.get("SNIPER_AKTIF", "1") == "1"
@@ -66,13 +59,18 @@ KAMBI_OP_INFO = {op: (orig, mkt) for op, orig, mkt in KAMBI_OPS_LIST}
 KAMBI_OP      = "ub"
 KAMBI_INDEKS  = []
 
-# FotMob günlük JSON API erişilemezse tek seferde sezon önbelleğine çekilecek doğrulanmış temel ligler
+# Tek seferde sezon önbelleğine çekilecek doğrulanmış 111 FotMob ligi (74 ana + 37 pro/kupa/2. lig)
 YEDEK_FOTMOB_LIGLER = [
+    # Mevcut 74 ana lig & kupa
     47, 87, 54, 55, 53, 42, 73, 10216, 71, 48, 57, 61, 40, 268, 112, 63, 536,
     230, 130, 135, 122, 38, 69, 46, 59, 64, 196, 252, 182, 67, 223, 146, 86,
     140, 110, 108, 109, 117, 189, 270, 176, 127, 9080, 120, 165, 246, 111, 185,
     124, 208, 8814, 113, 535, 538, 525, 45, 299, 297, 273, 274, 244, 131, 161,
     199, 526, 530, 9375, 9227, 132, 133, 138, 209, 141, 151,
+    # v14.1 Eklenen 37 doğrulanmış pro lig & kupa (EFL Trophy, Copa do Brasil, Serie C, RFEF, J2, İskoçya Champ, Belçika Kupa vb.)
+    142, 8944, 9067, 9741, 9469, 9468, 147, 8968, 9138, 8970, 123, 125, 137,
+    119, 85, 242, 264, 149, 129, 116, 173, 212, 163, 197, 198, 8974, 519, 537,
+    523, 9478, 10721, 544, 516, 144, 8983, 9113, 9907,
 ]
 
 # Global HTTP engel sayacı (adaptif kötü lig atma kararında kullanılır)
@@ -84,7 +82,7 @@ TR_CEVIR = str.maketrans({
     "ø": "o", "Ø": "o", "æ": "ae", "Æ": "ae", "œ": "oe", "Œ": "oe",
     "ß": "ss", "ł": "l", "Ł": "l", "đ": "d", "Đ": "d", "ð": "d", "þ": "th",
 })
-KADIN_RE   = re.compile(r"\((?:k|w|f)\)|\b(?:women|woman|frauen|ladies|femenino|femenina|feminine|femminile|vrouwen|kadin|kadinlar|wfc|wsl)\b", re.I)
+KADIN_RE   = re.compile(r"\((?:k|w|f)\)|\b(?:women|woman|frauen|ladies|femenino|femenina|feminine|femminile|vrouwen|kadin|kadinlar|wfc|wsl|liga\s+f)\b", re.I)
 GENC_RE    = re.compile(r"\b(?:u17|u18|u19|u20|u21|u23|u-17|u-18|u-19|u-20|u-21|u-23|youth|primavera|juvenil)\b", re.I)
 YARI_ON_RE = re.compile(r"^(?:iy|2y|1\.?\s*yari|2\.?\s*yari|ilk\s*yari|ikinci\s*yari)\b")
 TOP_ON_RE  = re.compile(r"^toplam\s+(\d+)\+$")
@@ -198,15 +196,27 @@ TIER0_LIG_ANAHTAR = (
     "meksika primera", "japonya j.lig", "suudi arabistan pro", "avustralya a-lig",
     "turkiye 1. lig", "ingiltere 1. lig", "ingiltere 2. lig", "hollanda 1. lig", "portekiz 2. lig",
     "copa libertadores", "copa sudamericana", "dunya kupasi", "avrupa sampiyonasi",
-    "afc asya sampiyonlar", "caf sampiyonlar",
-    "fa cup", "ingiltere federasyon kupasi", "ingiltere lig kupasi", "italya kupasi",
-    "ispanya kral kupasi", "almanya kupasi", "almanya dfb", "fransa kupasi", "turkiye kupasi",
+    "afc asya sampiyonlar", "caf sampiyonlar", "afc kupasi", "caf konfederasyon",
+    "fa cup", "ingiltere federasyon kupasi", "ingiltere lig kupasi", "ingiltere futbol lig kupasi",
+    "italya kupasi", "ispanya kral kupasi", "almanya kupasi", "almanya dfb", "fransa kupasi",
+    "turkiye kupasi", "belcika kupasi", "polonya kupasi", "danimarka kupasi", "iskocya kupasi",
+)
+
+# v14.1: FotMob 111 havuzunda doğrulanmış orta-pro ligler (Tier 2 korunur, kör amatör sayılmaz)
+KAPSAMLI_PRO_ANAHTAR = (
+    "italya serie c", "ispanya primera rfef", "ispanya segunda rfef", "fransa ulusal",
+    "iskocya championship", "iskocya 2. lig", "avusturya 2. lig", "danimarka 1.",
+    "belcika 2. lig", "kuzey irlanda premiership", "galler premier", "slovenya 1.",
+    "macaristan nb", "isvicre challenge", "polonya 1. lig", "japonya j.lig 2",
+    "misir premier", "guney afrika premier", "iran pro", "hindistan super",
+    "suudi arabistan 1. lig", "tunus 1. lig", "cezayir 1. lig", "bolivya profesyonel",
+    "endonezya 1. lig", "romanya 2.lig", "konferans ligi kuzey", "konferans ligi guney",
+    "uefa genclik", "primera division femenina",
 )
 
 AMATOR_LIG_ANAHTAR = (
     "amator", "juvenil", "u17", "u18", "u19", "u20", "u21", "u23", "rezerv", "yedek",
-    "bolgesel", "tercera", "segunda rfef", "isthmian", "konferans ligi kuzey", "konferans ligi guney",
-    "gelisim ligi", "next gen", "genclik", "hazirlik", "kadin",
+    "bolgesel", "tercera", "isthmian", "gelisim ligi", "next gen", "hazirlik", "kadin",
 )
 
 
@@ -305,13 +315,14 @@ def kategori_etiketleri(ev_ad, dep_ad, lig_ad=""):
 
 def lig_oncelik_tier(lig_ad, pazar_say=0, has_oy=False, has_stat=False):
     """
-    0 = Ana Dünya Ligleri & UEFA/FIFA Kupaları (ASLA atılmaz)
+    0 = Ana Dünya Ligleri & UEFA/FIFA/Ulusal Kupalar (ASLA atılmaz)
     1 = Yüksek pazar derinlikli (40+ pazar veya Oyuncu/Korner/Kart açık) (ASLA atılmaz)
-    2 = Orta seviye profesyonel ligler (20..39 pazar)
+    2 = FotMob havuzundaki doğrulanmış orta-pro ligler veya 20..39 pazarlı pro ligler
     3 = Alt / Amatör / Gençlik ligleri (<20 pazar veya amatör/gençlik)
     """
     ln = norm_tr(lig_ad)
-    amator_mu = any(k in ln for k in AMATOR_LIG_ANAHTAR)
+    kapsamli_pro = any(k in ln for k in KAPSAMLI_PRO_ANAHTAR)
+    amator_mu = (not kapsamli_pro) and any(k in ln for k in AMATOR_LIG_ANAHTAR)
     if not amator_mu:
         if any(k in ln for k in TIER0_LIG_ANAHTAR):
             if any(x in ln for x in ("j.lig 2", "j.lig 3", "serie c", "seri c", "2. lig", "3. lig")):
@@ -320,7 +331,7 @@ def lig_oncelik_tier(lig_ad, pazar_say=0, has_oy=False, has_stat=False):
             return 0
     if has_oy or has_stat or pazar_say >= 40:
         return 1
-    if (not amator_mu) and pazar_say >= 20:
+    if kapsamli_pro or ((not amator_mu) and pazar_say >= 20):
         return 2
     return 3
 
@@ -514,25 +525,14 @@ def get_json(url, params=None, sessiz=False, headers=None, timeout=18):
     return None
 
 
-def fotmob_json_get(url, params=None, timeout=14):
-    global FOTMOB_ENGEL_SAY
-    for deneme in range(2):
-        try:
-            r = creq.get(url, params=params, headers=HDR_FM_JSON, impersonate="chrome", timeout=timeout)
-            if r.status_code == 200:
-                try:
-                    return r.json()
-                except Exception:
-                    return None
-            if r.status_code in (403, 429):
-                FOTMOB_ENGEL_SAY += 1
-                time.sleep(1.2 * (deneme + 1))
-            elif r.status_code in (502, 503):
-                time.sleep(1.0 * (deneme + 1))
-            else:
-                return None
-        except Exception:
-            time.sleep(0.5)
+def fotmob_json_get(url, params=None, timeout=10):
+    """Opsiyonel FotMob JSON probu (403/429 verirse sessizce None döner, engel sayacını şişirmez)."""
+    try:
+        r = creq.get(url, params=params, headers=HDR_FM_JSON, impersonate="chrome", timeout=timeout)
+        if r.status_code == 200:
+            return r.json()
+    except Exception:
+        pass
     return None
 
 
@@ -1994,16 +1994,22 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
             elif dt_v.hour >= 20:
                 gereken_gunler.add((dt_v + timedelta(days=1)).strftime("%Y%m%d"))
 
-        # KATMAN 1: FotMob Günlük JSON API (her gün için 1 istek -> tüm dünya ligleri)
+        # KATMAN 1: FotMob Günlük JSON API (devre kesicili: ilk günde boş dönerse diğer günleri boşa denemez!)
         eksik_gunler = []
+        gunluk_api_kapali = False
         for g in sorted(gereken_gunler, reverse=True):
             if g not in gun_cache:
-                gun_m = _fotmob_gunluk_api_cek(g)
-                gun_cache[g] = gun_m
-                if not gun_m:
+                if gunluk_api_kapali:
+                    gun_cache[g] = []
                     eksik_gunler.append(g)
+                else:
+                    gun_m = _fotmob_gunluk_api_cek(g)
+                    gun_cache[g] = gun_m
+                    if not gun_m:
+                        gunluk_api_kapali = True
+                        eksik_gunler.append(g)
 
-        # KATMAN 3 (Yedek): Günlük API boş dönen günler varsa Sezon Havuzunu TEK SEFERDE çek (9x hızlı!)
+        # KATMAN 3 (Ana Motor): Tek seferde 111 doğrulanmış FotMob liginden sezon havuzunu çek (9x hızlı!)
         if eksik_gunler and not sezon_havuzu_yuklendi:
             bek_lig_adlari = list(bek_maclar["lig"].dropna().unique())
             havuz = _fotmob_sezon_havuzu_yukle(eksik_gunler, bek_lig_adlari, t0_ref)
@@ -2012,10 +2018,17 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
                     gun_cache[g] = lst
             sezon_havuzu_yuklendi = True
 
-        # KATMAN 2: İddaa Kendi Sonuç API'si (iddaa_id bazlı tüm ligler için MS + İY skoru)
+        # KATMAN 2: İddaa Kendi Sonuç API'si (devre kesicili: ilk günde boş dönerse boşa denemez!)
+        iddaa_api_kapali = False
         for g in sorted(gereken_gunler, reverse=True):
             if g not in iddaa_cache:
-                iddaa_cache[g] = _iddaa_gunluk_sonuc_cek(g)
+                if iddaa_api_kapali:
+                    iddaa_cache[g] = {}
+                else:
+                    idd_m = _iddaa_gunluk_sonuc_cek(g)
+                    iddaa_cache[g] = idd_m
+                    if not idd_m:
+                        iddaa_api_kapali = True
 
         iddaa_skor_map = {}
         for d_map in iddaa_cache.values():
