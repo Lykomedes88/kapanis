@@ -245,6 +245,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "suudi arabistan second division, group a": {
+      "ad": "Suudi Arabistan Second Division, Group A",
+      "denenen_mac": 8,
+      "tier": 3
+    },
     "tayland 1.lig": {
       "ad": "Tayland 1.Lig",
       "denenen_mac": 7,
@@ -288,5 +293,5 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-09 16:01:01 UTC"
+  "son_guncelleme": "2026-12-09 18:01:20 UTC"
 }
