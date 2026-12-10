@@ -195,6 +195,11 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "karadag 1. cfl": {
+      "ad": "Karadağ 1. CFL",
+      "denenen_mac": 7,
+      "tier": 3
+    },
     "kenya premier lig": {
       "ad": "Kenya Premier Lig",
       "denenen_mac": 8,
@@ -298,5 +303,5 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-10 18:32:48 UTC"
+  "son_guncelleme": "2026-12-10 19:00:20 UTC"
 }
