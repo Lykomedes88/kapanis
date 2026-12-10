@@ -205,6 +205,11 @@
       "denenen_mac": 9,
       "tier": 3
     },
+    "misir 2. lig": {
+      "ad": "Mısır 2. LİG",
+      "denenen_mac": 9,
+      "tier": 3
+    },
     "myanmar ulusal lig": {
       "ad": "Myanmar Ulusal Lig",
       "denenen_mac": 6,
@@ -293,5 +298,5 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-09 18:01:20 UTC"
+  "son_guncelleme": "2026-12-10 18:32:48 UTC"
 }
