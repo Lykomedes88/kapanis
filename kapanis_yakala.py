@@ -656,11 +656,13 @@ def kambi_pazar_cek(kmb_meta):
     hn_t, an_t = kmb_meta["hn_t"], kmb_meta["an_t"]
     out = {}
     for b in bos:
+        if b.get("suspended"):
+            continue
         crit = b.get("criterion") or {}
         lbl  = str(crit.get("label") or "").strip()
         lb_l = lbl.lower()
         outs = b.get("outcomes") or []
-        if len(outs) < 2:
+        if len(outs) < 2 or not all(o.get("status", "OPEN") == "OPEN" for o in outs):
             continue
         opt_map, lines = {}, set()
         valid = True
@@ -690,7 +692,7 @@ def kambi_pazar_cek(kmb_meta):
         elif lb_l == "total corners - 1st half" and line_s in ("3.5", "4.5", "5.5"):
             _ek(f"İY Korner {line_s} Üst", "Over"); _ek(f"İY Korner {line_s} Alt", "Under")
         elif lb_l == "most corners" and len(opt_map) == 3:
-            _ek("Çok Korner 1", "1"); _ek("Çok Korner 2", "2")
+            _ek("Çok Korner 1", "1"); _ek("Çok Korner X", "X"); _ek("Çok Korner X", "Tie"); _ek("Çok Korner 2", "2")
         elif lb_l.startswith("total corners by ") and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5"):
             t_nm = temiz_ad(lbl[len("Total Corners by "):])
             sh_r = takim_benzerlik(t_nm, hn_t)
@@ -869,7 +871,7 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
         elif kod == "2_49" and sov in ("3.5", "4.5", "5.5"):
             ekle(f"İY Korner {sov} Üst", "Üst"); ekle(f"İY Korner {sov} Alt", "Alt")
         elif kod == "2_52" and sov in ("", "0", "0.0"):
-            ekle("Çok Korner 1", "1"); ekle("Çok Korner 2", "2")
+            ekle("Çok Korner 1", "1"); ekle("Çok Korner X", "0"); ekle("Çok Korner X", "X"); ekle("Çok Korner 2", "2")
         elif kod == "2_822" and sov in ("3.5", "4.5", "5.5", "6.5"):
             ekle(f"Ev Korner {sov} Üst", "Üst"); ekle(f"Ev Korner {sov} Alt", "Alt")
         elif kod == "2_823" and sov in ("2.5", "3.5", "4.5", "5.5"):
@@ -1817,9 +1819,10 @@ def secim_sonuclandir(tur, secim, rec):
 
     ek, dk = rec.get("ev_korner"), rec.get("dep_korner")
     iy_ek, iy_dk = rec.get("iy_ev_korner"), rec.get("iy_dep_korner")
-    if s in ("Çok Korner 1", "Çok Korner 2"):
+    if s in ("Çok Korner 1", "Çok Korner X", "Çok Korner 2"):
         if ek is None or dk is None: return None, ""
-        return ("WIN" if ((ek > dk) if s == "Çok Korner 1" else (dk > ek)) else "LOSE"), f"Kor: {int(ek)}-{int(dk)}"
+        ok_ck = (ek > dk) if s == "Çok Korner 1" else ((ek == dk) if s == "Çok Korner X" else (dk > ek))
+        return ("WIN" if ok_ck else "LOSE"), f"Kor: {int(ek)}-{int(dk)}"
     m_k = re.match(r"^(Ev Korner|Dep Korner|Korner|İY Korner) (\d+\.\d+) (Üst|Alt)$", s)
     if m_k:
         t, esik, yon = m_k.group(1), float(m_k.group(2)), m_k.group(3)
