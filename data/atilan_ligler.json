@@ -25,6 +25,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "cezayir 2.lig, merkez-bati": {
+      "ad": "Cezayir 2.Lig, Merkez-Batı",
+      "denenen_mac": 13,
+      "tier": 3
+    },
     "cezayir 2.lig, merkez-dogu": {
       "ad": "Cezayir 2.Lig, Merkez-Doğu",
       "denenen_mac": 6,
@@ -310,6 +315,11 @@
       "denenen_mac": 17,
       "tier": 3
     },
+    "umman ligi": {
+      "ad": "Umman Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "vietnam v-ligi": {
       "ad": "Vietnam V-Ligi",
       "denenen_mac": 7,
@@ -318,6 +328,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-11 19:46:36 UTC",
-  "son_sonuc_ts": 1797018395
+  "son_guncelleme": "2026-12-11 20:16:11 UTC",
+  "son_sonuc_ts": 1797020170
 }
