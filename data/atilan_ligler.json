@@ -35,6 +35,11 @@
       "denenen_mac": 14,
       "tier": 3
     },
+    "etiyopya premier lig": {
+      "ad": "Etiyopya Premier Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "fas botola 2": {
       "ad": "Fas Botola 2",
       "denenen_mac": 7,
@@ -308,6 +313,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-11 18:03:38 UTC",
-  "son_sonuc_ts": 1797012217
+  "son_guncelleme": "2026-12-11 18:30:31 UTC",
+  "son_sonuc_ts": 1797013830
 }
