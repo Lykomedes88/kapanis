@@ -1396,12 +1396,14 @@ def _fotmob_oyuncu_kadro_ve_kart_topla(content, evs):
     1) content.lineup içinden ilk 11 (starters) ve oyuna gerçekten giren yedekleri (subs) çıkarır.
     2) matchFacts.events.events içinden kart gören ve oyuna giren oyuncuları ID + isim bazında toplar.
     """
-    pid_to_name  = {}
-    played_pids  = set()
-    played_names = set()
-    card_by_pid  = {}
-    card_by_name = {}
-    team_by_pid  = {}  # pid -> 0 (ev) veya 1 (dep)
+    pid_to_name   = {}
+    starter_pids  = set()
+    starter_names = set()
+    played_pids   = set()
+    played_names  = set()
+    card_by_pid   = {}
+    card_by_name  = {}
+    team_by_pid   = {}  # pid -> 0 (ev) veya 1 (dep)
 
     def _kart_ekle(pid_s, ad_raw, sari=0.0, kirmizi=0.0):
         if pid_s:
@@ -1451,6 +1453,9 @@ def _fotmob_oyuncu_kadro_ve_kart_topla(content, evs):
                 if isinstance(pev, dict) and str(pev.get("type") or "").lower() in ("subin", "in", "goal", "assist"):
                     oynadi = True
 
+        if is_starter:
+            if pid_s: starter_pids.add(pid_s)
+            if ad_t:  starter_names.add(ad_t)
         if oynadi:
             if pid_s: played_pids.add(pid_s)
             if ad_t:  played_names.add(ad_t)
@@ -1524,7 +1529,8 @@ def _fotmob_oyuncu_kadro_ve_kart_topla(content, evs):
     # Events kartları öncelikli, yoksa lineup kartlarını kullan (çift sayımı önle!)
     final_card_pid  = ev_card_by_pid if ev_card_by_pid else card_by_pid
     final_card_name = ev_card_by_name if ev_card_by_name else card_by_name
-    return pid_to_name, played_pids, played_names, final_card_pid, final_card_name, team_by_pid
+    has_lineup = (len(starter_pids) >= 14) or (len(starter_names) >= 14)
+    return pid_to_name, starter_pids, starter_names, has_lineup, played_pids, played_names, final_card_pid, final_card_name, team_by_pid
 
 
 def _fotmob_mac_detay_cek(mid):
@@ -1657,8 +1663,8 @@ def _fotmob_mac_detay_cek(mid):
             es, ds, ekr, dkr = es_c, ds_c, ekr_c, dkr_c
             if iy_es is None: iy_es, iy_ds, iy_ekr, iy_dkr = iy_es_c, iy_ds_c, iy_ekr_c, iy_dkr_c
 
-    # v14.0 Oyuncu kadro + kesin oynama + kart birleştirme
-    pid_to_name, played_pids, played_names, card_pid, card_name, team_by_pid = _fotmob_oyuncu_kadro_ve_kart_topla(c, evs)
+    # v14.2 Oyuncu kadro + ilk 11 doğrulama + kesin oynama + kart birleştirme
+    pid_to_name, starter_pids, starter_names, has_lineup, played_pids, played_names, card_pid, card_name, team_by_pid = _fotmob_oyuncu_kadro_ve_kart_topla(c, evs)
     pstats_out = {}
     pstats = c.get("playerStats") or {}
     tck_sum = [0.0, 0.0]
@@ -1691,13 +1697,16 @@ def _fotmob_mac_detay_cek(mid):
         else:
             oynadi = (pid_s in played_pids) or (ad_t in played_names)
 
-        flat["_played"] = oynadi
+        flat["_played"]  = oynadi
+        flat["_starter"] = ((pid_s in starter_pids) or (ad_t in starter_names)) if has_lineup else None
 
         # Kart bilgisini events/lineup'tan ekle
         c_pair = card_pid.get(pid_s) or card_name.get(ad_t)
         if c_pair:
-            flat["yellow_card"] = max(_sayi_al(flat.get("yellow_card")) or 0.0, c_pair[0])
-            flat["red_card"]    = max(_sayi_al(flat.get("red_card")) or 0.0, c_pair[1])
+            _yc0 = max((_sayi_al(flat.get(k)) or 0.0) for k in ("yellow_card", "yellow cards", "yellow_cards"))
+            _rc0 = max((_sayi_al(flat.get(k)) or 0.0) for k in ("red_card", "red cards", "red_cards"))
+            flat["yellow_card"] = max(_yc0, c_pair[0])
+            flat["red_card"]    = max(_rc0, c_pair[1])
 
         # Takım toplam Top Çalma (tackles) yedeği
         if oynadi:
@@ -1718,7 +1727,7 @@ def _fotmob_mac_detay_cek(mid):
     # playerStats'ta olmayıp lineup/events'te oynadığı veya kart gördüğü kesinleşen oyuncular
     for ad_t in played_names:
         if ad_t not in pstats_out:
-            flat = {"_played": True}
+            flat = {"_played": True, "_starter": (ad_t in starter_names) if has_lineup else None}
             if ad_t in card_name:
                 flat["yellow_card"] = card_name[ad_t][0]
                 flat["red_card"]    = card_name[ad_t][1]
@@ -1767,12 +1776,16 @@ def secim_sonuclandir(tur, secim, rec):
         if dk is not None and dk <= 0:
             return "VOID", "Oynamadı(0dk)"
 
+        # Resmi İddaa Kuralı: Gol Atar (2_12) hariç tüm oyuncu pazarlarında (İsb.Şut, Şut, Kurtarış, Kart, Top Çalma) İlk 11 şartı vardır!
+        if tip in ("isb", "sut", "kurt", "kart", "tck") and st.get("_starter") is False:
+            return "VOID", "İlk11Değil"
+
         if tip == "gol":
             v = _sayi_al(st.get("goals")) or 0.0
             return ("WIN" if v >= 1 else "LOSE"), f"Gol: {int(v)}"
         if tip == "kart":
-            sy = _sayi_al(st.get("yellow_card") or st.get("yellow cards") or st.get("yellow_cards")) or 0.0
-            sr = _sayi_al(st.get("red_card") or st.get("red cards") or st.get("red_cards")) or 0.0
+            sy = max((_sayi_al(st.get(k)) or 0.0) for k in ("yellow_card", "yellow cards", "yellow_cards"))
+            sr = max((_sayi_al(st.get(k)) or 0.0) for k in ("red_card", "red cards", "red_cards"))
             v = sy + sr
             return ("WIN" if v >= 1 else "LOSE"), f"Kart: {int(v)}"
         kmap = {
@@ -1975,7 +1988,7 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
             if bad_tot.any():
                 df = df.loc[~bad_tot].reset_index(drop=True)
                 ay_degisti = True
-            oy_m = (df["tur"] == "OY") & df["dt_tmp"].notna() & (df["dt_tmp"] <= now_utc - timedelta(hours=2, minutes=30))
+            oy_m = (df["tur"] == "OY") & df["dt_tmp"].notna() & (df["dt_tmp"] <= now_utc - timedelta(hours=2, minutes=30)) & (df["dt_tmp"] >= now_utc - timedelta(days=SONUC_PENCERE_GUN))
             if oy_m.any():
                 df.loc[oy_m, "sonuc"]        = "BEKLIYOR"
                 df.loc[oy_m, "gerceklesen"]  = ""
