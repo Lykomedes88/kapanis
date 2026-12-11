@@ -188,6 +188,14 @@ TAKIM_ALIAS = {
     "moghreb": "moghreb tetouan",
     "union touarga sport": "union touarga",
     "al hussein irbid": "al hussein",
+    # v14.3 Arşiv denetimi (Kuopion / Bregenz / Balkan & Yunan kısaltmaları)
+    "kuopion": "kups",
+    "kuopion palloseura": "kups",
+    "cska sofya": "cska sofia",
+    "schwarz weiss bregenz": "sw bregenz",
+    "bregenz": "sw bregenz",
+    "paok selanik": "paok",
+    "aek atina": "aek athens",
 }
 
 # Tier 0: Ana dünya ligleri ve kıta kupaları (ASLA atılmaz, her zaman en başta çözülür)
@@ -585,17 +593,28 @@ def _kambi_hdr(op=None):
     }
 
 
-def _kambi_get_yedekli(path_template, timeout=7):
+def _kambi_get_yedekli(path_template, timeout=9, max_sure=None, require_key=None):
     global KAMBI_OP
     sirali = [KAMBI_OP] + [op for op, _, _ in KAMBI_OPS_LIST if op != KAMBI_OP]
-    for op in sirali[:3]:
+    bitis = (time.time() + float(max_sure)) if max_sure else None
+    for op in sirali:
+        if bitis is not None:
+            kalan = bitis - time.time()
+            if kalan < 1.5:
+                break
+            req_to = min(float(timeout), max(2.0, kalan))
+        else:
+            req_to = float(timeout)
         mkt = KAMBI_OP_INFO.get(op, ("https://www.unibet.com", "GB"))[1]
         u   = path_template.format(op=op, mkt=mkt)
         try:
-            r = creq.get(u, impersonate="chrome", headers=_kambi_hdr(op), timeout=timeout)
+            r = creq.get(u, impersonate="chrome", headers=_kambi_hdr(op), timeout=req_to)
             if r.status_code == 200:
+                data = r.json() or {}
+                if require_key and not (isinstance(data, dict) and data.get(require_key)):
+                    continue
                 KAMBI_OP = op
-                return r.json() or {}
+                return data
             if r.status_code not in (403, 429, 500, 502, 503, 504):
                 return None
         except Exception:
@@ -603,15 +622,31 @@ def _kambi_get_yedekli(path_template, timeout=7):
     return None
 
 
-def kambi_indeks_yukle():
-    global KAMBI_INDEKS
+def kambi_indeks_yukle(timeout=10, tekrar=2, max_sure=34.0):
+    global KAMBI_INDEKS, KAMBI_OP
     if not KAMBI_AKTIF:
         KAMBI_INDEKS = []
         return []
-    d_j = _kambi_get_yedekli(
-        "https://eu-offering-api.kambicdn.com/offering/v2018/{op}/listView/football/all/all/all/matches.json?lang=en_GB&market={mkt}&onlyParticipants=false",
-        timeout=9,
-    )
+    bitis = time.time() + float(max_sure)
+    d_j = None
+    for den in range(max(1, int(tekrar))):
+        kalan = bitis - time.time()
+        if kalan < 2.5:
+            break
+        d_j = _kambi_get_yedekli(
+            "https://eu-offering-api.kambicdn.com/offering/v2018/{op}/listView/football/all/all/all/matches.json?lang=en_GB&market={mkt}&onlyParticipants=false",
+            timeout=min(float(timeout), kalan),
+            max_sure=kalan,
+            require_key="events",
+        )
+        if d_j and (d_j.get("events") or []):
+            break
+        d_j = None
+        if den + 1 < int(tekrar) and (bitis - time.time()) > 4.0:
+            ops_ad = [op for op, _, _ in KAMBI_OPS_LIST]
+            if KAMBI_OP in ops_ad:
+                KAMBI_OP = ops_ad[(ops_ad.index(KAMBI_OP) + 1) % len(ops_ad)]
+            time.sleep(1.5)
     if not d_j:
         KAMBI_INDEKS = []
         return []
@@ -663,6 +698,7 @@ def kambi_pazar_cek(kmb_meta):
     d_ev = _kambi_get_yedekli(
         f"https://eu-offering-api.kambicdn.com/offering/v2018/{{op}}/betoffer/event/{kmb_meta['kmb_id']}.json?lang=en_GB&market={{mkt}}&includeParticipants=true",
         timeout=8,
+        max_sure=11.0,
     )
     if not d_ev:
         return {}
@@ -707,14 +743,14 @@ def kambi_pazar_cek(kmb_meta):
             _ek(f"İY Korner {line_s} Üst", "Over"); _ek(f"İY Korner {line_s} Alt", "Under")
         elif lb_l == "most corners" and len(opt_map) == 3:
             _ek("Çok Korner 1", "1"); _ek("Çok Korner X", "X"); _ek("Çok Korner X", "Tie"); _ek("Çok Korner 2", "2")
-        elif lb_l.startswith("total corners by ") and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5"):
+        elif lb_l.startswith("total corners by ") and (not any(x in lb_l for x in ("half", "1st", "2nd", "first", "second", "extra", "overtime", "minute", "interval", "penalt"))) and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5"):
             t_nm = temiz_ad(lbl[len("Total Corners by "):])
             sh_r = takim_benzerlik(t_nm, hn_t)
             sa_r = takim_benzerlik(t_nm, an_t)
             if max(sh_r, sa_r) >= 0.62 and abs(sh_r - sa_r) >= 0.08:
                 tf = "Ev" if sh_r > sa_r else "Dep"
                 _ek(f"{tf} Korner {line_s} Üst", "Over"); _ek(f"{tf} Korner {line_s} Alt", "Under")
-        elif lb_l.startswith("total goals by ") and ("1st half" not in lb_l) and ("2nd half" not in lb_l) and line_s in ("0.5", "1.5", "2.5"):
+        elif lb_l.startswith("total goals by ") and (not any(x in lb_l for x in ("half", "1st", "2nd", "first", "second", "extra", "overtime", "minute", "interval", "penalt"))) and line_s in ("0.5", "1.5", "2.5"):
             t_nm = temiz_ad(lbl[len("Total Goals by "):])
             sh_r = takim_benzerlik(t_nm, hn_t)
             sa_r = takim_benzerlik(t_nm, an_t)
@@ -844,8 +880,8 @@ def iddaa_tam_coz(pazar_listesi, market_cfg, hn_t="", an_t=""):
                 if not mm: continue
                 t_ad, esik = temiz_ad(mm.group(1)), int(mm.group(2))
                 sh, sa = takim_benzerlik(t_ad, hn_t), takim_benzerlik(t_ad, an_t)
-                if max(sh, sa) >= 0.65:
-                    tf_k = "Ev" if sh >= sa else "Dep"
+                if max(sh, sa) >= 0.65 and abs(sh - sa) >= 0.05:
+                    tf_k = "Ev" if sh > sa else "Dep"
                     if (tip, tf_k, esik) not in tk_gorulen:
                         tk_gorulen.add((tip, tf_k, esik))
                         tk_pz.append({"tip": tip, "tf": tf_k, "esik": esik, "oran": odd})
@@ -1023,7 +1059,10 @@ def mac_batch_cek(batch, market_cfg, lig_map, atilan_durum, sniper_turu=False):
     out = []
     with ThreadPoolExecutor(max_workers=10) as ex:
         for fut in as_completed([ex.submit(_tek, it) for it in batch]):
-            out.extend(fut.result())
+            try:
+                out.extend(fut.result())
+            except Exception:
+                continue
     return out
 
 
@@ -1267,9 +1306,13 @@ def _fotmob_sezon_havuzu_yukle(hedef_gunler, bekleyen_ligler, deadline_ts):
             print("⏱️ Sezon havuzu yüklenirken süre dilimi sınırına ulaşıldı — kalan ligler sonraki tura bırakıldı.")
             break
         with ThreadPoolExecutor(max_workers=10) as ex:
-            for res in ex.map(_lig_biten_tum, tum_idler[i:i + paket_boy]):
-                for ymd, item in res:
-                    havuz[ymd][item["mid"]] = item
+            futs = [ex.submit(_lig_biten_tum, lid) for lid in tum_idler[i:i + paket_boy]]
+            for fut in as_completed(futs):
+                try:
+                    for ymd, item in fut.result():
+                        havuz[ymd][item["mid"]] = item
+                except Exception:
+                    continue
     return {g: list(m_dict.values()) for g, m_dict in havuz.items()}
 
 
@@ -1492,6 +1535,8 @@ def _fotmob_oyuncu_kadro_ve_kart_topla(content, evs):
     # 2) matchFacts.events.events üzerinden kartlar, goller ve oyuncu değişiklikleri
     ev_card_by_pid  = {}
     ev_card_by_name = {}
+    ev_goal_by_pid  = {}
+    ev_goal_by_name = {}
     for ev in (evs or []):
         if not isinstance(ev, dict):
             continue
@@ -1511,6 +1556,11 @@ def _fotmob_oyuncu_kadro_ve_kart_topla(content, evs):
             p_nm = temiz_ad(ev.get("fullName") or ev.get("nameStr") or (ev.get("player") or {}).get("name") or "")
             if p_id: played_pids.add(p_id)
             if p_nm: played_names.add(p_nm)
+            if p_id and p_nm: pid_to_name[p_id] = p_nm
+            is_og = bool(ev.get("ownGoal") or ev.get("isOwnGoal"))
+            if (not is_og) and (not ev.get("isPenaltyShootout")):
+                if p_id: ev_goal_by_pid[p_id]  = ev_goal_by_pid.get(p_id, 0.0) + 1.0
+                if p_nm: ev_goal_by_name[p_nm] = ev_goal_by_name.get(p_nm, 0.0) + 1.0
         elif et == "card":
             ct = str(ev.get("card") or "").lower()
             p_id = id_norm(ev.get("playerId") or (ev.get("player") or {}).get("id") or "")
@@ -1530,7 +1580,7 @@ def _fotmob_oyuncu_kadro_ve_kart_topla(content, evs):
     final_card_pid  = ev_card_by_pid if ev_card_by_pid else card_by_pid
     final_card_name = ev_card_by_name if ev_card_by_name else card_by_name
     has_lineup = (len(starter_pids) >= 14) or (len(starter_names) >= 14)
-    return pid_to_name, starter_pids, starter_names, has_lineup, played_pids, played_names, final_card_pid, final_card_name, team_by_pid
+    return pid_to_name, starter_pids, starter_names, has_lineup, played_pids, played_names, final_card_pid, final_card_name, ev_goal_by_pid, ev_goal_by_name, team_by_pid
 
 
 def _fotmob_mac_detay_cek(mid):
@@ -1664,7 +1714,7 @@ def _fotmob_mac_detay_cek(mid):
             if iy_es is None: iy_es, iy_ds, iy_ekr, iy_dkr = iy_es_c, iy_ds_c, iy_ekr_c, iy_dkr_c
 
     # v14.2 Oyuncu kadro + ilk 11 doğrulama + kesin oynama + kart birleştirme
-    pid_to_name, starter_pids, starter_names, has_lineup, played_pids, played_names, card_pid, card_name, team_by_pid = _fotmob_oyuncu_kadro_ve_kart_topla(c, evs)
+    pid_to_name, starter_pids, starter_names, has_lineup, played_pids, played_names, card_pid, card_name, goal_pid, goal_name, team_by_pid = _fotmob_oyuncu_kadro_ve_kart_topla(c, evs)
     pstats_out = {}
     pstats = c.get("playerStats") or {}
     tck_sum = [0.0, 0.0]
@@ -1697,8 +1747,14 @@ def _fotmob_mac_detay_cek(mid):
         else:
             oynadi = (pid_s in played_pids) or (ad_t in played_names)
 
-        flat["_played"]  = oynadi
-        flat["_starter"] = ((pid_s in starter_pids) or (ad_t in starter_names)) if has_lineup else None
+        flat["_played"]     = oynadi
+        flat["_starter"]    = ((pid_s in starter_pids) or (ad_t in starter_names)) if has_lineup else None
+        flat["_has_pstats"] = True
+
+        # Gol bilgisini events'ten yedekle (playerStats goals eksik/gecikmeli olsa bile golcü kaçmaz!)
+        g_ev = max(goal_pid.get(pid_s, 0.0), goal_name.get(ad_t, 0.0))
+        if g_ev > 0.0:
+            flat["goals"] = max((_sayi_al(flat.get("goals")) or 0.0), g_ev)
 
         # Kart bilgisini events/lineup'tan ekle
         c_pair = card_pid.get(pid_s) or card_name.get(ad_t)
@@ -1724,10 +1780,12 @@ def _fotmob_mac_detay_cek(mid):
 
         pstats_out[ad_t] = flat
 
-    # playerStats'ta olmayıp lineup/events'te oynadığı veya kart gördüğü kesinleşen oyuncular
+    # playerStats'ta olmayıp lineup/events'te oynadığı kesinleşen oyuncular (_has_pstats=False -> Opta şut/kurtarış 0 diye yanlış YATTI olmaz!)
     for ad_t in played_names:
         if ad_t not in pstats_out:
-            flat = {"_played": True, "_starter": (ad_t in starter_names) if has_lineup else None}
+            flat = {"_played": True, "_starter": (ad_t in starter_names) if has_lineup else None, "_has_pstats": False}
+            if ad_t in goal_name:
+                flat["goals"] = goal_name[ad_t]
             if ad_t in card_name:
                 flat["yellow_card"] = card_name[ad_t][0]
                 flat["red_card"]    = card_name[ad_t][1]
@@ -1745,6 +1803,7 @@ def _fotmob_mac_detay_cek(mid):
         "ev_sut": esh, "dep_sut": dsh, "ev_isb_sut": eis, "dep_isb_sut": dis,
         "ev_faul": efl, "dep_faul": dfl, "ev_tck": etck, "dep_tck": dtck,
         "pstats": pstats_out,
+        "has_goal_events": bool(goal_pid or goal_name or (eg == 0 and dg == 0)),
     }
 
 
@@ -1781,6 +1840,8 @@ def secim_sonuclandir(tur, secim, rec):
             return "VOID", "İlk11Değil"
 
         if tip == "gol":
+            if (not st.get("_has_pstats", True)) and ("goals" not in st) and (not rec.get("has_goal_events", True)):
+                return None, ""
             v = _sayi_al(st.get("goals")) or 0.0
             return ("WIN" if v >= 1 else "LOSE"), f"Gol: {int(v)}"
         if tip == "kart":
@@ -1795,6 +1856,8 @@ def secim_sonuclandir(tur, secim, rec):
             "tck":  ("Top Çalma", ("tackles", "tackles_won", "tackles won")),
         }
         if tip in kmap:
+            if not st.get("_has_pstats", True):
+                return None, ""
             et, keys = kmap[tip]
             v = None
             for k in keys:
@@ -1998,7 +2061,7 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
 
         bek_mask = (
             (~df["sonuc"].isin(["WIN", "LOSE", "VOID"]))
-            & (df["detay_deneme"] < 2)
+            & (df["detay_deneme"] < 3)
             & df["dt_tmp"].notna()
             & (df["dt_tmp"] <= now_utc - timedelta(hours=2, minutes=30))
             & (df["dt_tmp"] >= now_utc - timedelta(days=SONUC_PENCERE_GUN))
@@ -2131,7 +2194,7 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
         kalan_bek_mask = (
             (~df["sonuc"].isin(["WIN", "LOSE", "VOID"]))
             & df["iddaa_id"].isin(eslesen_fm.keys())
-            & (df["detay_deneme"] < 2)
+            & (df["detay_deneme"] < 3)
         )
         kalan_iids = set(df.loc[kalan_bek_mask, "iddaa_id"].unique())
         kuyruk = bek_maclar[bek_maclar["iddaa_id"].isin(kalan_iids)].copy()
@@ -2162,9 +2225,12 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
                 with ThreadPoolExecutor(max_workers=8) as ex:
                     fmap = {ex.submit(_fotmob_mac_detay_cek, mid): iid for iid, mid, _ in paket}
                     for fut in as_completed(fmap):
-                        rec = fut.result()
-                        if rec:
-                            detay_map[fmap[fut]] = rec
+                        try:
+                            rec = fut.result()
+                            if rec:
+                                detay_map[fmap[fut]] = rec
+                        except Exception:
+                            continue
 
                 if detay_map:
                     toplam_detay_mac += len(detay_map)
@@ -2181,7 +2247,7 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
                             df.at[idx, "detay_deneme"] = int(df.at[idx, "detay_deneme"]) + 1
                             ay_degisti = True
 
-        # 8+ saattir bitmiş olup gerçekten taranan 111+ lig havuzunda ve İddaa sonucunda eşleşmeyen maçları 2. denemede uykuya al
+        # 8+ saattir bitmiş olup gerçekten taranan 111+ lig havuzunda ve İddaa sonucunda eşleşmeyen maçları 3. denemede uykuya al
         if sezon_havuzu_yuklendi and havuz_tam_tarandi and (not butce_doldu) and FOTMOB_ENGEL_SAY < 10:
             eslesmeyen_eski = [
                 r.iddaa_id for r in bek_maclar.itertuples(index=False)
@@ -2350,8 +2416,14 @@ def main():
             hedef.append((e, ts_m))
 
     if hedef and KAMBI_AKTIF:
-        kmb_n = len(kambi_indeks_yukle())
-        kmb_bilgi = f" | Kambi({KAMBI_OP}): {kmb_n} maç"
+        en_yakin_sn = min(ts_m - time.time() for _, ts_m in hedef)
+        if en_yakin_sn >= 25.0:
+            ilk_kmb_butce = min(34.0, max(6.0, en_yakin_sn - 18.0))
+            ilk_tekrar = 2 if ilk_kmb_butce >= 18.0 else 1
+            kmb_n = len(kambi_indeks_yukle(timeout=min(10.0, ilk_kmb_butce), tekrar=ilk_tekrar, max_sure=ilk_kmb_butce))
+            kmb_bilgi = f" | Kambi({KAMBI_OP}): {kmb_n} maç"
+        else:
+            kmb_bilgi = f" | Kambi: acil maç ({en_yakin_sn:.0f}sn) -> İddaa öncelikli"
     else:
         kmb_bilgi = ""
 
@@ -2385,7 +2457,18 @@ def main():
                         print(f"⏱️ Süre bütçesi tavanına ulaşıldı ({MAX_CALISMA_SN:.0f} sn) — kalan bekleme atlanıyor, kayıt korunacak.")
                         sniper_tavan_bitti = True
                         break
-                    if bekle > 1.0:
+                    if KAMBI_AKTIF and (not KAMBI_INDEKS) and (ts_m - time.time()) >= 28.0:
+                        if bekle > 18.0:
+                            print(f"🎯 Sniper bekliyor: {len(batch)} maç (T-{int(hedef_sn)} sn öncesi Kambi kurtarma için {bekle - 15.0:.0f} sn uyku)...")
+                            time.sleep(bekle - 15.0)
+                        kmb_butce = min(12.0, max(3.0, (ts_m - time.time()) - 22.0))
+                        kmb_r = len(kambi_indeks_yukle(timeout=min(7.0, kmb_butce), tekrar=1, max_sure=kmb_butce))
+                        if kmb_r:
+                            print(f"   🌍 Kambi Sniper yedeği kurtarıldı ({KAMBI_OP}): {kmb_r} maç")
+                        kalan_b = (ts_m - hedef_sn) - time.time()
+                        if kalan_b > 1.0:
+                            time.sleep(kalan_b)
+                    elif bekle > 1.0:
                         print(f"🎯 Sniper bekliyor: {len(batch)} maç (T-{int(hedef_sn)} sn için {bekle:.0f} sn uyku)...")
                         time.sleep(bekle)
                     if time.time() < ts_m - 2:
