@@ -220,6 +220,11 @@
       "denenen_mac": 9,
       "tier": 3
     },
+    "malezya super lig": {
+      "ad": "Malezya Süper Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "misir 2. lig": {
       "ad": "Mısır 2. LİG",
       "denenen_mac": 9,
@@ -313,6 +318,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-11 18:32:55 UTC",
-  "son_sonuc_ts": 1797013974
+  "son_guncelleme": "2026-12-11 19:01:51 UTC",
+  "son_sonuc_ts": 1797015710
 }
