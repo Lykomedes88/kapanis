@@ -13,12 +13,15 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 from curl_cffi import requests as creq
 
-PENCERE_DK          = float(os.environ.get("PENCERE_DK", "20"))
+PENCERE_DK          = float(os.environ.get("PENCERE_DK", "18"))
 MIN_KALA_DK         = float(os.environ.get("MIN_KALA_DK", "0"))
 SNIPER_AKTIF        = os.environ.get("SNIPER_AKTIF", "1") == "1"
-SNIPER_MAX_DK       = float(os.environ.get("SNIPER_MAX_DK", "22"))
+SNIPER_MAX_DK       = float(os.environ.get("SNIPER_MAX_DK", "19"))
 SNIPER_HEDEFLER     = (55.0, 20.0)   # Başlamaya 55 sn ve 20 sn kala son çekimler
-MAX_CALISMA_SN      = float(os.environ.get("MAX_CALISMA_SN", "1320"))  # 22 dk sert tavan -> commit/push asla timeout yemez
+MAX_CALISMA_SN      = float(os.environ.get("MAX_CALISMA_SN", "1200"))  # 20 dk sert tavan -> 18 dk pencerenin T-20sn çekimi asla kesilmez
+SONUC_MAX_SN        = float(os.environ.get("SONUC_MAX_SN", "210"))     # Sonuçlandırma nazik süre dilimi (3.5 dk) -> sonraki sniper'ı engellemez
+SONUC_ARALIK_DK     = float(os.environ.get("SONUC_ARALIK_DK", "45"))   # Zamanlı turlarda en sık 45 dk'da bir ağır sonuçlandırma (FotMob 403 koruması)
+SNIPER_SONUC_ATLA_SN = float(os.environ.get("SNIPER_SONUC_ATLA_SN", "420"))  # Sniper >=7 dk uyuduysa sonuçlandırmayı sakin tura bırak
 KAMBI_AKTIF         = os.environ.get("KAMBI_AKTIF", "1") == "1"
 SONUC_COZ_AKTIF     = os.environ.get("SONUC_COZ_AKTIF", "1") == "1"
 MAX_SONUC_MAC       = int(os.environ.get("MAX_SONUC_MAC", "0"))       # 0 = sınırsız (süre bütçesi + tier önceliği yönetir)
@@ -82,8 +85,8 @@ TR_CEVIR = str.maketrans({
     "ø": "o", "Ø": "o", "æ": "ae", "Æ": "ae", "œ": "oe", "Œ": "oe",
     "ß": "ss", "ł": "l", "Ł": "l", "đ": "d", "Đ": "d", "ð": "d", "þ": "th",
 })
-KADIN_RE   = re.compile(r"\((?:k|w|f)\)|\b(?:women|woman|frauen|ladies|femenino|femenina|feminine|femminile|vrouwen|kadin|kadinlar|wfc|wsl|liga\s+f)\b", re.I)
-GENC_RE    = re.compile(r"\b(?:u17|u18|u19|u20|u21|u23|u-17|u-18|u-19|u-20|u-21|u-23|youth|primavera|juvenil)\b", re.I)
+KADIN_RE   = re.compile(r"\((?:k|w|f)\)|\b(?:women|woman|frauen|ladies|femenino|femenina|feminine|feminin|femminile|vrouwen|kadin|kadinlar|wfc|wsl|nwsl|damallsvenskan|liga\s+f)\b", re.I)
+GENC_RE    = re.compile(r"\((?:u?17|u?18|u?19|u?20|u?21|u?23)\)|\b(?:u17|u18|u19|u20|u21|u23|u-17|u-18|u-19|u-20|u-21|u-23|(?:17|18|19|20|21|23)\s*yas\s*alti|youth|primavera|juvenil)\b", re.I)
 YARI_ON_RE = re.compile(r"^(?:iy|2y|1\.?\s*yari|2\.?\s*yari|ilk\s*yari|ikinci\s*yari)\b")
 TOP_ON_RE  = re.compile(r"^toplam\s+(\d+)\+$")
 ESIK_RE    = re.compile(r"^(.*?)\s+(\d+)\+$")
@@ -155,9 +158,12 @@ TAKIM_ALIAS = {
     "sporting clube de portugal": "sporting lisbon",
     # v14.0 Arşiv denetiminde kaçan lig/takım karşılıkları
     "kizil yildiz": "crvena zvezda",
+    "kizilyildiz": "crvena zvezda",
+    "fk crvena zvezda": "crvena zvezda",
     "red star belgrade": "crvena zvezda",
-    "red star": "crvena zvezda",
     "z belgrade": "crvena zvezda",
+    "red star 93": "red star",
+    "red star paris": "red star",
     "l zagreb": "lokomotiva zagreb",
     "lokomotiva": "lokomotiva zagreb",
     "ts tabriz": "tractor",
@@ -310,6 +316,7 @@ def oyuncu_benzerlik(a, b):
 
 def kategori_etiketleri(ev_ad, dep_ad, lig_ad=""):
     txt = norm_tr(f"{ev_ad} {dep_ad} {lig_ad}")
+    txt = unicodedata.normalize("NFKD", txt).encode("ascii", "ignore").decode("ascii")
     return bool(KADIN_RE.search(txt)), bool(GENC_RE.search(txt))
 
 
@@ -340,7 +347,7 @@ def lig_oncelik_tier(lig_ad, pazar_say=0, has_oy=False, has_stat=False):
 # ADAPTİF KÖTÜ LİG ATICI (data/atilan_ligler.json)
 # ==============================================================================
 def atilan_ligleri_yukle():
-    varsayilan = {"seviye": 0, "kor_ligler": {}, "son_guncelleme": "", "sebep": ""}
+    varsayilan = {"seviye": 0, "kor_ligler": {}, "son_guncelleme": "", "sebep": "", "son_sonuc_ts": 0}
     if TUM_LIGLER_ZORLA or ATILANLARI_SIFIRLA:
         if ATILANLARI_SIFIRLA and os.path.exists(ATILAN_LIG_DOSYA):
             try:
@@ -359,6 +366,7 @@ def atilan_ligleri_yukle():
                 "kor_ligler": dict(d.get("kor_ligler") or {}),
                 "son_guncelleme": str(d.get("son_guncelleme") or ""),
                 "sebep": str(d.get("sebep") or ""),
+                "son_sonuc_ts": int(d.get("son_sonuc_ts", 0) or 0),
             }
     except Exception:
         pass
@@ -401,25 +409,31 @@ def lig_atilmis_mi(lig_ad, durum, has_kambi=False, has_stat_veya_oy=False):
     return False
 
 
-def lig_saglik_guncelle(ay_dosyalari, butce_doldu, engel_say):
+def lig_saglik_guncelle(ay_dosyalari, zor_tavan, engel_say, kuyruk_tamam=True):
     """
     Sonuçlandırma sonrası tüm arşivdeki lig sağlığını ölçer:
-    - Sıkıntı (süre tavanı / yoğun 403-429) çıktıysa atma seviyesini 1 kademe artırır.
+    - Gerçek sıkıntı (toplam iş tavanı / yoğun 403-429) çıktıysa atma seviyesini 1 kademe artırır.
     - En az KOR_LIG_MIN_MAC (6) bitmiş maçı olup %0 sonuçlanan Tier 3 (amatör/gençlik)
       ve Korner/Kart/Oyuncu içermeyen kör ligleri otomatik kara listeye alır.
+    - Kuyruk tamamen bittiyse (kuyruk_tamam=True) son_sonuc_ts damgalanır; bitmediyse bir sonraki sakin turda hemen devam edilir.
     """
-    if TUM_LIGLER_ZORLA:
-        return
     durum = atilan_ligleri_yukle()
     degisti = False
+    if kuyruk_tamam:
+        durum["son_sonuc_ts"] = int(time.time())
+        degisti = True
+    if TUM_LIGLER_ZORLA:
+        if degisti:
+            atilan_ligleri_kaydet(durum)
+        return
     now_utc = datetime.now(timezone.utc)
 
-    # 1) Sıkıntı tespiti -> seviye artır
-    if butce_doldu or engel_say >= 12:
+    # 1) Gerçek sıkıntı tespiti -> seviye artır (nazik 3.5 dk cron dilimi sıkıntı sayılmaz!)
+    if zor_tavan or engel_say >= 12:
         yeni_sev = min(3, int(durum.get("seviye", 0)) + 1)
         if yeni_sev != durum.get("seviye", 0):
             durum["seviye"] = yeni_sev
-            durum["sebep"] = f"Sıkıntı tespit edildi (bütçe={butce_doldu}, engel={engel_say}) -> Seviye {yeni_sev}"
+            durum["sebep"] = f"Sıkıntı tespit edildi (tavan={zor_tavan}, engel={engel_say}) -> Seviye {yeni_sev}"
             degisti = True
             print(f"🛡️ Adaptif Koruma: {durum['sebep']} (kötü ligler bir sonraki turda otomatik elenecek)")
 
@@ -697,9 +711,16 @@ def kambi_pazar_cek(kmb_meta):
             t_nm = temiz_ad(lbl[len("Total Corners by "):])
             sh_r = takim_benzerlik(t_nm, hn_t)
             sa_r = takim_benzerlik(t_nm, an_t)
-            if max(sh_r, sa_r) >= 0.62:
-                tf = "Ev" if sh_r >= sa_r else "Dep"
+            if max(sh_r, sa_r) >= 0.62 and abs(sh_r - sa_r) >= 0.08:
+                tf = "Ev" if sh_r > sa_r else "Dep"
                 _ek(f"{tf} Korner {line_s} Üst", "Over"); _ek(f"{tf} Korner {line_s} Alt", "Under")
+        elif lb_l.startswith("total goals by ") and ("1st half" not in lb_l) and ("2nd half" not in lb_l) and line_s in ("0.5", "1.5", "2.5"):
+            t_nm = temiz_ad(lbl[len("Total Goals by "):])
+            sh_r = takim_benzerlik(t_nm, hn_t)
+            sa_r = takim_benzerlik(t_nm, an_t)
+            if max(sh_r, sa_r) >= 0.62 and abs(sh_r - sa_r) >= 0.08:
+                tf = "Ev" if sh_r > sa_r else "Dep"
+                _ek(f"{tf} Gol {line_s} Üst", "Over"); _ek(f"{tf} Gol {line_s} Alt", "Under")
         elif lb_l == "total cards" and line_s in ("2.5", "3.5", "4.5", "5.5", "6.5", "7.5"):
             _ek(f"Kart {line_s} Üst", "Over"); _ek(f"Kart {line_s} Alt", "Under")
         elif lb_l == "total cards - 1st half" and line_s in ("1.5", "2.5"):
@@ -1188,7 +1209,7 @@ def _fotmob_ek_lig_kesfet(bekleyen_ligler, mevcut_idler):
     return yeni_idler
 
 
-def _fotmob_sezon_havuzu_yukle(hedef_gunler, bekleyen_ligler, t0_ref):
+def _fotmob_sezon_havuzu_yukle(hedef_gunler, bekleyen_ligler, deadline_ts):
     """
     v14.0 9x Hızlı Sezon Havuzu:
     Günlük API boş dönerse her ligin fikstürünü gün başına değil, ÇALIŞTIRMA BAŞINA YALNIZCA 1 KEZ çeker
@@ -1242,8 +1263,8 @@ def _fotmob_sezon_havuzu_yukle(hedef_gunler, bekleyen_ligler, t0_ref):
     havuz = {g: {} for g in hedef_set}
     paket_boy = 24
     for i in range(0, len(tum_idler), paket_boy):
-        if (time.time() - t0_ref) > (MAX_CALISMA_SN - 140.0):
-            print("⏱️ Sezon havuzu yüklenirken süre koruması devreye girdi.")
+        if time.time() > (deadline_ts - 55.0):
+            print("⏱️ Sezon havuzu yüklenirken süre dilimi sınırına ulaşıldı — kalan ligler sonraki tura bırakıldı.")
             break
         with ThreadPoolExecutor(max_workers=10) as ex:
             for res in ex.map(_lig_biten_tum, tum_idler[i:i + paket_boy]):
@@ -1904,19 +1925,25 @@ def _fotmob_eslestir_mac(r_hn, r_an, r_lig, r_dt, gun_cache):
 
 def arsiv_sonuclandir(ay_dosyalari, t0=None):
     """
-    v14.0 3 Katmanlı + Lig Öncelikli + Adaptif Sonuçlandırıcı:
+    v14.2 3 Katmanlı + Lig Öncelikli + Sniper-Dostu (Bloklamayan) Sonuçlandırıcı:
       - Katman 1: FotMob Günlük JSON API (tek istekte 200+ dünya ligi)
       - Katman 2: İddaa Kendi Sonuç API (iddaa_id bazlı, amatör/gençlik dahil tüm ligler)
       - Katman 3: 9x Hızlı Sezon Önbellekli FotMob Lig Havuzu + allLeagues keşfi
       - Aşama 1: 0 detay isteğiyle tüm eşleşen maçların MS/ÇS/Gol/KG/Kombo/(varsa İY) pazarlarını kapatır.
       - Aşama 2: Sadece gerçekten detay gerektiren maçlara Tier 0 -> 3 sırasıyla /match/{mid} çeker.
+      - Süre Koruması: SONUC_MAX_SN dilimi içinde bitirir -> sonraki 15 dk Sniper cron'unu asla kilitlemez.
     """
-    t0_ref  = t0 if t0 is not None else time.time()
+    t0_ref         = t0 if t0 is not None else time.time()
+    t_sonuc_bas    = time.time()
+    zor_deadline   = t0_ref + MAX_CALISMA_SN - 60.0
+    sonuc_deadline = min(zor_deadline, t_sonuc_bas + SONUC_MAX_SN)
     now_utc = datetime.now(timezone.utc)
     degisen_aylar = set()
     gun_cache   = {}
     iddaa_cache = {}
     sezon_havuzu_yuklendi = False
+    havuz_tam_tarandi = False
+    havuz_tarama_gunleri = set()
 
     toplam_skor_satir  = 0
     toplam_iddaa_satir = 0
@@ -1924,6 +1951,7 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
     toplam_detay_satir = 0
     toplam_eslesen_mac = 0
     butce_doldu = False
+    zor_tavan   = False
 
     for ay_key, pq_path in sorted(ay_dosyalari.items(), reverse=True):
         df = pd.read_parquet(pq_path)
@@ -1957,6 +1985,7 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
 
         bek_mask = (
             (~df["sonuc"].isin(["WIN", "LOSE", "VOID"]))
+            & (df["detay_deneme"] < 2)
             & df["dt_tmp"].notna()
             & (df["dt_tmp"] <= now_utc - timedelta(hours=2, minutes=30))
             & (df["dt_tmp"] >= now_utc - timedelta(days=SONUC_PENCERE_GUN))
@@ -2012,14 +2041,23 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
                         gunluk_api_kapali = True
                         eksik_gunler.append(g)
 
-        # KATMAN 3 (Ana Motor): Tek seferde 111 doğrulanmış FotMob liginden sezon havuzunu çek (9x hızlı!)
+        # KATMAN 3 (Ana Motor): Tek seferde 111 doğrulanmış FotMob liginden tüm pencere günlerini (ay geçişi dahil!) çek
         if eksik_gunler and not sezon_havuzu_yuklendi:
             bek_lig_adlari = list(bek_maclar["lig"].dropna().unique())
-            havuz = _fotmob_sezon_havuzu_yukle(eksik_gunler, bek_lig_adlari, t0_ref)
+            tum_pencere_gunleri = set(eksik_gunler) | {
+                (now_utc - timedelta(days=d_off)).strftime("%Y%m%d")
+                for d_off in range(0, SONUC_PENCERE_GUN + 2)
+            }
+            havuz = _fotmob_sezon_havuzu_yukle(tum_pencere_gunleri, bek_lig_adlari, sonuc_deadline)
             for g, lst in havuz.items():
-                if lst:
+                if lst or g not in gun_cache:
                     gun_cache[g] = lst
             sezon_havuzu_yuklendi = True
+            havuz_tam_tarandi = (time.time() <= (sonuc_deadline - 55.0))
+            if havuz_tam_tarandi:
+                havuz_tarama_gunleri = set(tum_pencere_gunleri)
+            else:
+                butce_doldu = True
 
         # KATMAN 2: İddaa Kendi Sonuç API'si (devre kesicili: ilk günde boş dönerse boşa denemez!)
         iddaa_api_kapali = False
@@ -2096,9 +2134,11 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
             detay_liste = [(r.iddaa_id, eslesen_fm[r.iddaa_id]["mid"], int(r.tier)) for r in kuyruk.itertuples(index=False)]
             paket_boy = 25
             for p_bas in range(0, len(detay_liste), paket_boy):
-                if (time.time() - t0_ref) > (MAX_CALISMA_SN - 75.0):
+                if time.time() > (sonuc_deadline - 15.0):
                     butce_doldu = True
-                    print(f"⏱️ Sonuçlandırma süre bütçesi tavanına yaklaştı ({time.time()-t0_ref:.0f} sn) — kalanlar sonraki turda.")
+                    if time.time() > (zor_deadline - 20.0):
+                        zor_tavan = True
+                    print(f"⏱️ Sonuçlandırma süre dilimi tamamlandı ({time.time()-t_sonuc_bas:.0f} sn / toplam {time.time()-t0_ref:.0f} sn) — kalanlar sonraki sakin turda.")
                     break
                 if FOTMOB_ENGEL_SAY >= 20:
                     print(f"🛑 Yoğun FotMob HTTP engeli ({FOTMOB_ENGEL_SAY}) — üst ligler korundu, detay çekimi durduruluyor.")
@@ -2128,6 +2168,21 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
                             df.at[idx, "detay_deneme"] = int(df.at[idx, "detay_deneme"]) + 1
                             ay_degisti = True
 
+        # 8+ saattir bitmiş olup gerçekten taranan 111+ lig havuzunda ve İddaa sonucunda eşleşmeyen maçları 2. denemede uykuya al
+        if sezon_havuzu_yuklendi and havuz_tam_tarandi and (not butce_doldu) and FOTMOB_ENGEL_SAY < 10:
+            eslesmeyen_eski = [
+                r.iddaa_id for r in bek_maclar.itertuples(index=False)
+                if (r.iddaa_id not in eslesen_fm)
+                and (r.iddaa_id not in iddaa_skor_map)
+                and (r.dt_tmp.strftime("%Y%m%d") in havuz_tarama_gunleri)
+                and (r.dt_tmp <= now_utc - timedelta(hours=8))
+            ]
+            if eslesmeyen_eski:
+                em_idx = df.index[bek_mask & df["iddaa_id"].isin(eslesmeyen_eski)]
+                if len(em_idx) > 0:
+                    df.loc[em_idx, "detay_deneme"] = df.loc[em_idx, "detay_deneme"] + 1
+                    ay_degisti = True
+
         if ay_degisti:
             df_save = df.drop(columns=["dt_tmp"]).sort_values(
                 ["mac_dt_utc", "lig", "hn", "an", "oran", "secim"],
@@ -2150,8 +2205,9 @@ def arsiv_sonuclandir(ay_dosyalari, t0=None):
     else:
         print(f"ℹ️ Sonuçlandırılacak yeni bitmiş maç eşleşmedi (FotMob: {toplam_eslesen_mac}, İddaa sonuç: {len(iddaa_skor_map) if 'iddaa_skor_map' in locals() else 0}).")
 
-    # Adaptif lig sağlığını güncelle (sıkıntı varsa veya kör amatör lig biriktiyse at)
-    lig_saglik_guncelle(ay_dosyalari, butce_doldu, FOTMOB_ENGEL_SAY)
+    # Adaptif lig sağlığını yalnızca gerçekten sonuç taraması yapıldıysa güncelle (gece boş commit'leri önler)
+    if gun_cache or iddaa_cache or degisen_aylar:
+        lig_saglik_guncelle(ay_dosyalari, zor_tavan, FOTMOB_ENGEL_SAY, kuyruk_tamam=(not butce_doldu))
     return degisen_aylar
 
 
@@ -2297,19 +2353,24 @@ def main():
     tum_yeni = []
     if hedef:
         tum_yeni.extend(mac_batch_cek(hedef, market_cfg, lig_map, atilan_durum))
+        aktif_iids = {r["iddaa_id"] for r in tum_yeni}
 
-        if SNIPER_AKTIF:
+        if SNIPER_AKTIF and aktif_iids:
             gruplar = {}
             for e, ts_m in hedef:
-                if 0 < (ts_m - time.time()) <= SNIPER_MAX_DK * 60.0:
+                if id_norm(e["i"]) in aktif_iids and 0 < (ts_m - time.time()) <= SNIPER_MAX_DK * 60.0:
                     gruplar.setdefault(ts_m, []).append((e, ts_m))
 
+            sniper_tavan_bitti = False
             for ts_m in sorted(gruplar.keys()):
+                if sniper_tavan_bitti:
+                    break
                 batch = gruplar[ts_m]
                 for hedef_sn in SNIPER_HEDEFLER:
                     bekle = (ts_m - hedef_sn) - time.time()
-                    if (time.time() - t0) + max(0.0, bekle) + 90.0 > MAX_CALISMA_SN:
+                    if (time.time() - t0) + max(0.0, bekle) + 60.0 > MAX_CALISMA_SN:
                         print(f"⏱️ Süre bütçesi tavanına ulaşıldı ({MAX_CALISMA_SN:.0f} sn) — kalan bekleme atlanıyor, kayıt korunacak.")
+                        sniper_tavan_bitti = True
                         break
                     if bekle > 1.0:
                         print(f"🎯 Sniper bekliyor: {len(batch)} maç (T-{int(hedef_sn)} sn için {bekle:.0f} sn uyku)...")
@@ -2385,17 +2446,25 @@ def main():
 
         print(f"✅ Kapanış arşivi güncellendi ({time.time()-t0:.1f} sn) | {len(hedef)} maç | +{top_ek:,} yeni | {top_gunc:,} güncellendi")
 
-    if SONUC_COZ_AKTIF and (time.time() - t0) < (MAX_CALISMA_SN - 45.0):
-        try:
-            ay_dosyalari = {}
-            for fn in os.listdir(DATA_DIR):
-                m_ay = re.match(r"^kapanis_(\d{4}_\d{2})\.parquet$", fn)
-                if m_ay:
-                    ay_dosyalari[m_ay.group(1)] = os.path.join(DATA_DIR, fn)
-            if ay_dosyalari:
-                arsiv_sonuclandir(ay_dosyalari, t0=t0)
-        except Exception as exc:
-            print(f"⚠️ Sonuçlandırma adımında hata (kapanış oranları korundu): {exc}")
+    gecen_sn = time.time() - t0
+    son_sonuc_dk = (time.time() - float(atilan_durum.get("son_sonuc_ts", 0) or 0)) / 60.0
+    manuel_zorla = REGRADE_OY or (not SNIPER_AKTIF) or (SONUC_ARALIK_DK <= 0.0)
+    if SONUC_COZ_AKTIF and gecen_sn < (MAX_CALISMA_SN - 60.0):
+        if (not manuel_zorla) and gecen_sn >= SNIPER_SONUC_ATLA_SN:
+            print(f"⏭️ Sniper bu turda {gecen_sn:.0f} sn bekledi -> sonraki 15 dk cron'u bloklamamak için sonuçlandırma sakin tura bırakıldı.")
+        elif (not manuel_zorla) and son_sonuc_dk < SONUC_ARALIK_DK:
+            print(f"⏭️ Son sonuçlandırmadan {son_sonuc_dk:.0f} dk geçti (<{SONUC_ARALIK_DK:.0f} dk) -> bu tur sadece Sniper çalıştı.")
+        else:
+            try:
+                ay_dosyalari = {}
+                for fn in os.listdir(DATA_DIR):
+                    m_ay = re.match(r"^kapanis_(\d{4}_\d{2})\.parquet$", fn)
+                    if m_ay:
+                        ay_dosyalari[m_ay.group(1)] = os.path.join(DATA_DIR, fn)
+                if ay_dosyalari:
+                    arsiv_sonuclandir(ay_dosyalari, t0=t0)
+            except Exception as exc:
+                print(f"⚠️ Sonuçlandırma adımında hata (kapanış oranları korundu): {exc}")
 
 
 if __name__ == "__main__":
