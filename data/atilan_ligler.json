@@ -55,6 +55,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "guatemala ulusal lig, acilis, playofflar": {
+      "ad": "Guatemala Ulusal Lig, Açılış, Playofflar",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "guney afrika championship": {
       "ad": "Güney Afrika Championship",
       "denenen_mac": 7,
@@ -303,5 +308,5 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-10 19:00:20 UTC"
+  "son_guncelleme": "2026-12-11 03:02:37 UTC"
 }
