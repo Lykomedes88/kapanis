@@ -1,5 +1,10 @@
 {
   "kor_ligler": {
+    "almanya amator bolgesel lig bati": {
+      "ad": "Almanya Amatör Bölgesel Lig Batı",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "almanya amator bolgesel lig kuzey": {
       "ad": "Almanya Amatör Bölgesel Lig Kuzey",
       "denenen_mac": 6,
@@ -333,6 +338,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-12 00:03:59 UTC",
-  "son_sonuc_ts": 1797033838
+  "son_guncelleme": "2026-12-12 00:31:50 UTC",
+  "son_sonuc_ts": 1797035509
 }
