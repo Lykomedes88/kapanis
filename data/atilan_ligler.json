@@ -339,10 +339,15 @@
       "ad": "Vietnam V-Ligi",
       "denenen_mac": 7,
       "tier": 3
+    },
+    "zambiya super lig, grup a": {
+      "ad": "Zambiya Süper Lig, Grup A",
+      "denenen_mac": 6,
+      "tier": 3
     }
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-12 18:32:09 UTC",
-  "son_sonuc_ts": 1797100328
+  "son_guncelleme": "2026-12-12 19:01:05 UTC",
+  "son_sonuc_ts": 1797102064
 }
