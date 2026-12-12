@@ -5,6 +5,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "almanya amator bolgesel lig kuzeydogu": {
+      "ad": "Almanya Amatör Bölgesel Lig KuzeyDoğu",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "arnavutluk super ligi": {
       "ad": "Arnavutluk Süper Ligi",
       "denenen_mac": 7,
@@ -328,6 +333,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-11 23:48:20 UTC",
-  "son_sonuc_ts": 1797032900
+  "son_guncelleme": "2026-12-12 00:03:59 UTC",
+  "son_sonuc_ts": 1797033838
 }
