@@ -15,6 +15,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "andorra primera division": {
+      "ad": "Andorra Primera Division",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "arnavutluk super ligi": {
       "ad": "Arnavutluk Süper Ligi",
       "denenen_mac": 7,
@@ -338,6 +343,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-12 15:33:26 UTC",
-  "son_sonuc_ts": 1797089605
+  "son_guncelleme": "2026-12-12 16:00:55 UTC",
+  "son_sonuc_ts": 1797091254
 }
