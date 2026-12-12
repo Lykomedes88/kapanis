@@ -245,6 +245,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "malta premier league dusme turu": {
+      "ad": "Malta Premier League Düşme Turu",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "misir 2. lig": {
       "ad": "Mısır 2. LİG",
       "denenen_mac": 9,
@@ -348,6 +353,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-12 22:18:52 UTC",
-  "son_sonuc_ts": 1797113930
+  "son_guncelleme": "2026-12-12 22:33:32 UTC",
+  "son_sonuc_ts": 1797114811
 }
