@@ -30,6 +30,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "birlesik arap emirlikleri 1.lig": {
+      "ad": "Birleşik Arap Emirlikleri 1.Lig",
+      "denenen_mac": 7,
+      "tier": 3
+    },
     "bosna hersek premier ligi": {
       "ad": "Bosna Hersek Premier Ligi",
       "denenen_mac": 7,
@@ -378,6 +383,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 18:32:13 UTC",
-  "son_sonuc_ts": 1797186732
+  "son_guncelleme": "2026-12-13 19:01:07 UTC",
+  "son_sonuc_ts": 1797188466
 }
