@@ -335,6 +335,11 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "tanzanya premier lig": {
+      "ad": "Tanzanya Premier Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "tayland 1.lig": {
       "ad": "Tayland 1.Lig",
       "denenen_mac": 7,
@@ -388,6 +393,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 21:32:25 UTC",
-  "son_sonuc_ts": 1797197544
+  "son_guncelleme": "2026-12-13 22:01:07 UTC",
+  "son_sonuc_ts": 1797199266
 }
