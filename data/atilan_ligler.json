@@ -160,6 +160,11 @@
       "denenen_mac": 7,
       "tier": 3
     },
+    "ispanya 3. federasyon": {
+      "ad": "İspanya 3. Federasyon",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "ispanya amator tercera federacion, group 1": {
       "ad": "İspanya Amatör Tercera Federacion, Group 1",
       "denenen_mac": 7,
@@ -393,6 +398,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 22:34:21 UTC",
-  "son_sonuc_ts": 1797201260
+  "son_guncelleme": "2026-12-13 23:04:01 UTC",
+  "son_sonuc_ts": 1797203039
 }
