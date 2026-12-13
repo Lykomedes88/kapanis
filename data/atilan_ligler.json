@@ -175,9 +175,19 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "ispanya amator tercera federacion, group 14": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 14",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "ispanya amator tercera federacion, group 16": {
       "ad": "İspanya Amatör Tercera Federacion, Group 16",
       "denenen_mac": 7,
+      "tier": 3
+    },
+    "ispanya amator tercera federacion, group 17": {
+      "ad": "İspanya Amatör Tercera Federacion, Group 17",
+      "denenen_mac": 6,
       "tier": 3
     },
     "ispanya amator tercera federacion, group 18": {
@@ -243,6 +253,11 @@
     "kenya premier lig": {
       "ad": "Kenya Premier Lig",
       "denenen_mac": 8,
+      "tier": 3
+    },
+    "kuzey makedonya 1. ligi": {
+      "ad": "Kuzey Makedonya 1. Ligi",
+      "denenen_mac": 6,
       "tier": 3
     },
     "lubnan premier lig": {
@@ -363,6 +378,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 16:36:37 UTC",
-  "son_sonuc_ts": 1797179795
+  "son_guncelleme": "2026-12-13 17:02:08 UTC",
+  "son_sonuc_ts": 1797181327
 }
