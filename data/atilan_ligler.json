@@ -110,6 +110,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "hong kong 1.lig": {
+      "ad": "Hong Kong 1.Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "ingiltere amator ingiltere guney ligi, guney": {
       "ad": "İngiltere Amatör İngiltere Güney Ligi, Güney",
       "denenen_mac": 12,
@@ -358,6 +363,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 13:17:18 UTC",
-  "son_sonuc_ts": 1797167836
+  "son_guncelleme": "2026-12-13 13:47:30 UTC",
+  "son_sonuc_ts": 1797169648
 }
