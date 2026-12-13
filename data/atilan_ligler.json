@@ -150,6 +150,11 @@
       "denenen_mac": 9,
       "tier": 3
     },
+    "irak ligi": {
+      "ad": "Irak Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "irak u20 sampiyonasi grup c": {
       "ad": "Irak U20 Şampiyonası Grup C",
       "denenen_mac": 7,
@@ -383,6 +388,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 19:03:44 UTC",
-  "son_sonuc_ts": 1797188623
+  "son_guncelleme": "2026-12-13 19:32:34 UTC",
+  "son_sonuc_ts": 1797190352
 }
