@@ -105,6 +105,11 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "honduras ulusal lig, acilis playofflar": {
+      "ad": "Honduras Ulusal Lig, Açılış Playofflar",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "ingiltere amator ingiltere guney ligi, guney": {
       "ad": "İngiltere Amatör İngiltere Güney Ligi, Güney",
       "denenen_mac": 12,
@@ -353,6 +358,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-13 06:33:30 UTC",
-  "son_sonuc_ts": 1797143609
+  "son_guncelleme": "2026-12-13 07:00:21 UTC",
+  "son_sonuc_ts": 1797145220
 }
