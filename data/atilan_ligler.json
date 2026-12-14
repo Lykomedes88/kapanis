@@ -360,6 +360,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "tunus 2. lig grup a": {
+      "ad": "Tunus 2. Lig Grup A",
+      "denenen_mac": 10,
+      "tier": 3
+    },
     "tunus 2. lig grup b": {
       "ad": "Tunus 2. Lig Grup B",
       "denenen_mac": 6,
@@ -398,6 +403,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-14 18:03:03 UTC",
-  "son_sonuc_ts": 1797271381
+  "son_guncelleme": "2026-12-14 19:01:28 UTC",
+  "son_sonuc_ts": 1797274886
 }
