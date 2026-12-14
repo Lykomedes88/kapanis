@@ -15,6 +15,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "almanya amator bundesliga, women": {
+      "ad": "Almanya Amatör Bundesliga, Women",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "andorra primera division": {
       "ad": "Andorra Primera Division",
       "denenen_mac": 6,
@@ -403,6 +408,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-14 22:48:51 UTC",
-  "son_sonuc_ts": 1797288530
+  "son_guncelleme": "2026-12-14 23:03:31 UTC",
+  "son_sonuc_ts": 1797289410
 }
