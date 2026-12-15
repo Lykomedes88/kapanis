@@ -265,6 +265,11 @@
       "denenen_mac": 37,
       "tier": 3
     },
+    "ispanya gencler onur klasmani": {
+      "ad": "İspanya Gençler Onur Klasmanı",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "italya bahar sampiyonasi": {
       "ad": "İtalya Bahar Şampiyonası",
       "denenen_mac": 6,
@@ -423,6 +428,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-15 21:18:34 UTC",
-  "son_sonuc_ts": 1797369513
+  "son_guncelleme": "2026-12-15 21:34:02 UTC",
+  "son_sonuc_ts": 1797370440
 }
