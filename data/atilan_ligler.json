@@ -145,6 +145,11 @@
       "denenen_mac": 16,
       "tier": 3
     },
+    "ingiltere amator premier lig 2, 1. grup": {
+      "ad": "İngiltere Amatör Premier Lig 2, 1. Grup",
+      "denenen_mac": 12,
+      "tier": 3
+    },
     "ingiltere amator profesyonel gelisim ligi": {
       "ad": "İngiltere Amatör Profesyonel Gelişim Ligi",
       "denenen_mac": 6,
@@ -408,6 +413,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-15 00:34:05 UTC",
-  "son_sonuc_ts": 1797294843
+  "son_guncelleme": "2026-12-15 01:01:44 UTC",
+  "son_sonuc_ts": 1797296503
 }
