@@ -265,6 +265,11 @@
       "denenen_mac": 37,
       "tier": 3
     },
+    "italya bahar sampiyonasi": {
+      "ad": "İtalya Bahar Şampiyonası",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "japonya futbol ligi": {
       "ad": "Japonya Futbol Ligi",
       "denenen_mac": 8,
@@ -413,6 +418,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-15 16:32:35 UTC",
-  "son_sonuc_ts": 1797352354
+  "son_guncelleme": "2026-12-15 17:01:15 UTC",
+  "son_sonuc_ts": 1797354074
 }
