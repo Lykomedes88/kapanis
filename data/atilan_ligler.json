@@ -275,6 +275,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "jamaika premier lig": {
+      "ad": "Jamaika Premier Lig",
+      "denenen_mac": 7,
+      "tier": 3
+    },
     "japonya futbol ligi": {
       "ad": "Japonya Futbol Ligi",
       "denenen_mac": 8,
@@ -428,6 +433,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-17 01:48:33 UTC",
-  "son_sonuc_ts": 1797472112
+  "son_guncelleme": "2026-12-17 02:03:37 UTC",
+  "son_sonuc_ts": 1797473016
 }
