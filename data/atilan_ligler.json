@@ -30,6 +30,11 @@
       "denenen_mac": 7,
       "tier": 3
     },
+    "avustralya a-league, women": {
+      "ad": "Avustralya A-League, Women",
+      "denenen_mac": 7,
+      "tier": 3
+    },
     "azerbaycan premier lig": {
       "ad": "Azerbaycan Premier Lig",
       "denenen_mac": 6,
@@ -443,6 +448,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-19 11:35:09 UTC",
-  "son_sonuc_ts": 1797680108
+  "son_guncelleme": "2026-12-19 12:03:04 UTC",
+  "son_sonuc_ts": 1797681783
 }
