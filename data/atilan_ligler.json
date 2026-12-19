@@ -305,6 +305,11 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "kosova super ligi": {
+      "ad": "Kosova Süper Ligi",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "kuzey makedonya 1. ligi": {
       "ad": "Kuzey Makedonya 1. Ligi",
       "denenen_mac": 6,
@@ -448,6 +453,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-19 17:45:47 UTC",
-  "son_sonuc_ts": 1797702346
+  "son_guncelleme": "2026-12-19 18:03:40 UTC",
+  "son_sonuc_ts": 1797703419
 }
