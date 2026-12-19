@@ -20,6 +20,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "amator ingiltere kuzey ligi": {
+      "ad": "Amatör İngiltere Kuzey Ligi",
+      "denenen_mac": 10,
+      "tier": 3
+    },
     "andorra primera division": {
       "ad": "Andorra Primera Division",
       "denenen_mac": 6,
@@ -165,6 +170,11 @@
       "denenen_mac": 16,
       "tier": 3
     },
+    "ingiltere amator merkez guney ligi": {
+      "ad": "İngiltere Amatör Merkez Güney Ligi",
+      "denenen_mac": 11,
+      "tier": 3
+    },
     "ingiltere amator premier lig 2, 1. grup": {
       "ad": "İngiltere Amatör Premier Lig 2, 1. Grup",
       "denenen_mac": 12,
@@ -178,6 +188,11 @@
     "ingiltere amator u21 premier league cup, group": {
       "ad": "İngiltere Amatör U21 Premier League Cup, Group",
       "denenen_mac": 9,
+      "tier": 3
+    },
+    "ingiltere isthmian ligi": {
+      "ad": "İngiltere Isthmian Ligi",
+      "denenen_mac": 10,
       "tier": 3
     },
     "irak ligi": {
@@ -463,6 +478,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-19 20:48:45 UTC",
-  "son_sonuc_ts": 1797713324
+  "son_guncelleme": "2026-12-19 21:03:56 UTC",
+  "son_sonuc_ts": 1797714235
 }
