@@ -40,6 +40,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "belcika superleague, women": {
+      "ad": "Belçika Superleague, Women",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "birlesik arap emirlikleri 1.lig": {
       "ad": "Birleşik Arap Emirlikleri 1.Lig",
       "denenen_mac": 7,
@@ -453,6 +458,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-19 18:03:40 UTC",
-  "son_sonuc_ts": 1797703419
+  "son_guncelleme": "2026-12-19 18:32:07 UTC",
+  "son_sonuc_ts": 1797705127
 }
