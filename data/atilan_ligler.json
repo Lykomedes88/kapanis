@@ -55,6 +55,11 @@
       "denenen_mac": 7,
       "tier": 3
     },
+    "botsvana premier ligi": {
+      "ad": "Botsvana Premier Ligi",
+      "denenen_mac": 7,
+      "tier": 3
+    },
     "botswana premier ligi": {
       "ad": "Botswana Premier Ligi",
       "denenen_mac": 6,
@@ -458,6 +463,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-19 19:32:18 UTC",
-  "son_sonuc_ts": 1797708737
+  "son_guncelleme": "2026-12-19 20:01:28 UTC",
+  "son_sonuc_ts": 1797710487
 }
