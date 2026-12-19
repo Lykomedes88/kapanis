@@ -75,6 +75,11 @@
       "denenen_mac": 7,
       "tier": 3
     },
+    "fransa 1.lig, kadinlar": {
+      "ad": "Fransa 1.Lig, Kadınlar",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "fransa u19 ulusal sampiyonasi": {
       "ad": "Fransa U19 Ulusal Şampiyonası",
       "denenen_mac": 12,
@@ -438,6 +443,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-19 01:33:39 UTC",
-  "son_sonuc_ts": 1797644017
+  "son_guncelleme": "2026-12-19 02:01:26 UTC",
+  "son_sonuc_ts": 1797645685
 }
