@@ -45,6 +45,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "bahreyn kral kupasi": {
+      "ad": "Bahreyn Kral Kupası",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "belcika superleague, women": {
       "ad": "Belçika Superleague, Women",
       "denenen_mac": 6,
@@ -483,6 +488,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-20 21:33:54 UTC",
-  "son_sonuc_ts": 1797802433
+  "son_guncelleme": "2026-12-20 22:04:16 UTC",
+  "son_sonuc_ts": 1797804255
 }
