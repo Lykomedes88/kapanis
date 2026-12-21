@@ -340,6 +340,11 @@
       "denenen_mac": 8,
       "tier": 3
     },
+    "kenya premier ligi": {
+      "ad": "Kenya Premier Ligi",
+      "denenen_mac": 7,
+      "tier": 3
+    },
     "kosova super ligi": {
       "ad": "Kosova Süper Ligi",
       "denenen_mac": 6,
@@ -488,6 +493,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-21 18:46:46 UTC",
-  "son_sonuc_ts": 1797878805
+  "son_guncelleme": "2026-12-21 19:03:32 UTC",
+  "son_sonuc_ts": 1797879811
 }
