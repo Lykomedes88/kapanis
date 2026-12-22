@@ -2,7 +2,6 @@ name: Iddaa Kapanis Oranlari
 
 on:
   schedule:
-    # Her 15 dakikada bir otomatik Sniper kapanış + Kambi Sharp + Bloklamayan Sonuçlandırma
     - cron: '2,17,32,47 * * * *'
   workflow_dispatch:
     inputs:
@@ -18,6 +17,10 @@ on:
         description: 'Kambi Sharp global kapanış oranı çekilsin mi? (1=Açık, 0=Kapalı)'
         required: false
         default: '1'
+      bekleyen_yeniden_coz:
+        description: 'Son 35 gündeki tüm BEKLİYOR maçları (yeni alias + ESPN + ertelenenlerle) yeniden çöz (1=Evet, 0=Hayır)'
+        required: false
+        default: '0'
       oyuncu_yeniden_coz:
         description: 'Geçmiş Oyuncu_Oranlari (Kart Görür & 0dk VOID) tek seferlik yeniden çözülsün mü? (1=Evet, 0=Hayır)'
         required: false
@@ -57,8 +60,10 @@ jobs:
           SNIPER_AKTIF: ${{ github.event.inputs.sniper_aktif || '1' }}
           SNIPER_MAX_DK: '19'
           KAMBI_AKTIF: ${{ github.event.inputs.kambi_aktif || '1' }}
+          REGRADE_BEKLIYOR: ${{ github.event.inputs.bekleyen_yeniden_coz || '0' }}
           REGRADE_OY: ${{ github.event.inputs.oyuncu_yeniden_coz || '0' }}
           ATILANLARI_SIFIRLA: ${{ github.event.inputs.atilanlari_sifirla || '0' }}
+          AMATOR_FILTRE_AKTIF: '1'
           MAX_CALISMA_SN: ${{ github.event_name == 'schedule' && '1200' || '1320' }}
           SONUC_MAX_SN: ${{ github.event_name == 'schedule' && '210' || '900' }}
           SONUC_ARALIK_DK: ${{ github.event_name == 'schedule' && '45' || '0' }}
