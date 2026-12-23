@@ -45,6 +45,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "bahreyn 2. lig": {
+      "ad": "Bahreyn 2. Lig",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "bahreyn kral kupasi": {
       "ad": "Bahreyn Kral Kupası",
       "denenen_mac": 6,
@@ -488,6 +493,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-23 22:18:05 UTC",
-  "son_sonuc_ts": 1798064284
+  "son_guncelleme": "2026-12-23 22:32:46 UTC",
+  "son_sonuc_ts": 1798065165
 }
