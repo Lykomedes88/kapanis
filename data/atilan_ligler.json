@@ -355,6 +355,11 @@
       "denenen_mac": 6,
       "tier": 3
     },
+    "meksika liga mx, women, apertura": {
+      "ad": "Meksika Liga MX, Women, Apertura",
+      "denenen_mac": 6,
+      "tier": 3
+    },
     "misir 2. lig": {
       "ad": "Mısır 2. LİG",
       "denenen_mac": 9,
@@ -483,6 +488,6 @@
   },
   "sebep": "",
   "seviye": 0,
-  "son_guncelleme": "2026-12-23 07:47:53 UTC",
-  "son_sonuc_ts": 1798012073
+  "son_guncelleme": "2026-12-23 08:03:07 UTC",
+  "son_sonuc_ts": 1798012987
 }
